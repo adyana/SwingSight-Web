@@ -1,0 +1,728 @@
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { ShotTelemetry, TracerThemeConfig } from '../../types/golf';
+import {
+  Camera,
+  Video,
+  Play,
+  Pause,
+  RotateCcw,
+  Sparkles,
+  Grid,
+  Circle,
+  TrendingUp,
+  AlertCircle,
+  Eye,
+  Sliders,
+  CheckCircle2,
+  Upload,
+  FileVideo,
+  X,
+} from 'lucide-react';
+import type { SwingAnalysisResult, SwingPerspective, VideoSource } from '../../types/swingAnalysis';
+import { useVideoPoseAnalysis } from '../../hooks/useVideoPoseAnalysis';
+import { saveSwingSession } from '../../utils/swingSessionStore';
+import { validateVideoFile } from '../../utils/uploadValidation';
+import { PhaseTimeline } from '../biomechanics/PhaseTimeline';
+import { MetricConfidenceLabels } from '../biomechanics/MetricConfidenceLabels';
+import { SkeletonOverlay } from './SkeletonOverlay';
+import type { DetectedSwingPhase } from '../../types/swingAnalysis';
+import { calculateMetrics } from '../../utils/poseAnalysisUtils';
+
+interface WebcamSwingRecorderProps {
+  shot: ShotTelemetry;
+  theme: TracerThemeConfig;
+  onSynthesizeTracer: () => void;
+  onAnalysisComplete?: (analysis: SwingAnalysisResult) => void;
+}
+
+export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
+  shot,
+  theme,
+  onSynthesizeTracer,
+  onAnalysisComplete,
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+  const uploadedUrlRef = useRef<string | null>(null);
+  const { analyze, cancel, isAnalyzing, progress } = useVideoPoseAnalysis();
+
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [isReviewing, setIsReviewing] = useState(false);
+  const [reviewProgress, setReviewProgress] = useState(0); // 0 to 1
+
+  // Alignment Guidelines toggles
+  const [showTargetLine, setShowTargetLine] = useState(true);
+  const [showSwingPlane, setShowSwingPlane] = useState(true);
+  const [showHeadCircle, setShowHeadCircle] = useState(true);
+  const [showPostureGrid, setShowPostureGrid] = useState(false);
+  const [showTracerOverlay, setShowTracerOverlay] = useState(true);
+  const [showSkeleton, setShowSkeleton] = useState(true);
+  const [viewAngle, setViewAngle] = useState<SwingPerspective>('DTL');
+  const [analysisSource, setAnalysisSource] = useState<VideoSource>('upload');
+  const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState('');
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [trimStartSec, setTrimStartSec] = useState(0);
+  const [trimEndSec, setTrimEndSec] = useState(0);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<SwingAnalysisResult | null>(null);
+  const [editablePhases, setEditablePhases] = useState<DetectedSwingPhase[]>([]);
+  const [originalPhases, setOriginalPhases] = useState<DetectedSwingPhase[]>([]);
+  const [previewTime, setPreviewTime] = useState<number | null>(null);
+
+  const replaceUploadedVideo = (url: string | null) => {
+    if (uploadedUrlRef.current) URL.revokeObjectURL(uploadedUrlRef.current);
+    uploadedUrlRef.current = url;
+    setUploadedVideoUrl(url);
+  };
+
+  const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const validation = validateVideoFile(file);
+    if (!validation.valid) { setAnalysisError(validation.errorMessage); return; }
+    stopCamera();
+    setAnalysisError(null); setAnalysisResult(null); setAnalysisSource('upload'); setUploadedFileName(file.name);
+    replaceUploadedVideo(URL.createObjectURL(file));
+  };
+
+  const handleVideoMetadata = () => {
+    const duration = videoRef.current?.duration ?? 0;
+    if (!Number.isFinite(duration) || duration < 2 || duration > 30) { setAnalysisError(`Use one swing between 2 and 30 seconds. This video is ${duration.toFixed(1)} seconds.`); return; }
+    setVideoDuration(duration); setTrimStartSec(0); setTrimEndSec(duration); setAnalysisError(null);
+  };
+
+  const runAnalysis = async () => {
+    const video = videoRef.current;
+    if (!video || !uploadedVideoUrl || !videoDuration) { setAnalysisError('Choose a valid swing video before analyzing.'); return; }
+    try {
+      setAnalysisError(null);
+      const result = await analyze({ video, source: analysisSource, perspective: viewAngle, trimStartSec, trimEndSec });
+      setAnalysisResult(result);
+      setEditablePhases([...result.phases]);
+      setOriginalPhases([...result.phases]);
+      onAnalysisComplete?.(result);
+      await saveSwingSession({ id: result.id, createdAt: result.createdAt, source: analysisSource, perspective: viewAngle, fileName: uploadedFileName || 'Recorded swing.webm', analysis: result });
+    } catch (error) {
+      if ((error as DOMException).name !== 'AbortError') setAnalysisError(error instanceof Error ? error.message : 'Video analysis failed.');
+    }
+  };
+
+  /* ---- Phase correction handlers ---- */
+
+  const handlePhaseUpdate = useCallback((updatedPhase: DetectedSwingPhase) => {
+    setEditablePhases((prev) => {
+      const next = prev.map((p) => (p.id === updatedPhase.id ? updatedPhase : p));
+      // Recalculate metrics with the updated phases
+      if (analysisResult) {
+        const newMetrics = calculateMetrics(analysisResult.poseFrames, next);
+        const updatedResult = { ...analysisResult, phases: next, metrics: newMetrics };
+        setAnalysisResult(updatedResult);
+        onAnalysisComplete?.(updatedResult);
+      }
+      return next;
+    });
+  }, [analysisResult, onAnalysisComplete]);
+
+  const handleResetToAuto = useCallback(() => {
+    setEditablePhases([...originalPhases]);
+    if (analysisResult) {
+      const resetResult = { ...analysisResult, phases: [...originalPhases] };
+      setAnalysisResult(resetResult);
+      onAnalysisComplete?.(resetResult);
+    }
+  }, [analysisResult, originalPhases, onAnalysisComplete]);
+
+  const handleSeekPreview = useCallback((timeSec: number) => {
+    const video = videoRef.current;
+    if (video && uploadedVideoUrl) {
+      video.currentTime = timeSec;
+      setPreviewTime(timeSec);
+    }
+  }, [uploadedVideoUrl]);
+
+  useEffect(() => () => { if (uploadedUrlRef.current) URL.revokeObjectURL(uploadedUrlRef.current); }, []);
+
+  // Request Webcam Stream
+  const startCamera = async () => {
+    try {
+      setAnalysisSource('recording');
+      setAnalysisError(null);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+        audio: false,
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play();
+      }
+      setHasCameraPermission(true);
+      setIsCameraActive(true);
+      setIsReviewing(false);
+    } catch (err) {
+      console.warn('Camera access denied or unavailable; switching to simulation mode:', err);
+      setHasCameraPermission(false);
+      setIsCameraActive(false);
+    }
+  };
+
+  const stopCamera = () => {
+    if (videoRef.current && videoRef.current.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach((track) => track.stop());
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraActive(false);
+  };
+
+  // Start 5-second swing recording with countdown
+  const startRecording = () => {
+    setCountdown(3);
+    const countInterval = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev === null || prev <= 1) {
+          clearInterval(countInterval);
+          beginCapture();
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const beginCapture = () => {
+    setIsRecording(true);
+    recordedChunksRef.current = [];
+
+    let stream: MediaStream | null = null;
+    if (videoRef.current && videoRef.current.srcObject) {
+      stream = videoRef.current.srcObject as MediaStream;
+    } else if (canvasRef.current) {
+      // Capture canvas stream if simulation mode
+      stream = canvasRef.current.captureStream(30);
+    }
+
+    if (stream) {
+      try {
+        const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+        };
+        recorder.onstop = () => {
+          // Stop camera tracks and clear srcObject so the recorded blob plays cleanly
+          stopCamera();
+          const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          replaceUploadedVideo(url);
+          setUploadedFileName(`Recorded swing ${new Date().toLocaleTimeString()}.webm`);
+          setAnalysisSource('recording');
+          setIsRecording(false);
+          setIsReviewing(true);
+          onSynthesizeTracer();
+        };
+        recorder.start();
+        mediaRecorderRef.current = recorder;
+
+        // Auto stop recording after 4.5 seconds
+        setTimeout(() => {
+          if (recorder.state === 'recording') {
+            recorder.stop();
+          }
+        }, 4500);
+      } catch (e) {
+        console.error('MediaRecorder error:', e);
+        setIsRecording(false);
+      }
+    }
+  };
+
+  // Render guidelines and instant shot tracer overlay onto Canvas
+  useEffect(() => {
+    let animId: number;
+
+    const render = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const w = canvas.width;
+      const h = canvas.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // If camera is not active and not reviewing, draw simulated golf bay backdrop
+      if (!isCameraActive && !isReviewing) {
+        // Gradient backdrop
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#0a101d');
+        grad.addColorStop(0.6, '#0f172a');
+        grad.addColorStop(1, '#064e3b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Simulated turf mat
+        ctx.fillStyle = '#065f46';
+        ctx.fillRect(w * 0.2, h * 0.75, w * 0.6, h * 0.25);
+
+        // Tee and ball
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.78, 8, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        // Simulated Golfer Silhouette
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        // Head
+        ctx.beginPath();
+        ctx.arc(w * 0.45, h * 0.32, 22, 0, Math.PI * 2);
+        ctx.stroke();
+        // Body / Spine
+        ctx.beginPath();
+        ctx.moveTo(w * 0.45, h * 0.37);
+        ctx.lineTo(w * 0.48, h * 0.58);
+        ctx.stroke();
+        // Arms
+        ctx.beginPath();
+        ctx.moveTo(w * 0.45, h * 0.40);
+        ctx.lineTo(w * 0.49, h * 0.62);
+        ctx.stroke();
+        // Club shaft to ball
+        ctx.beginPath();
+        ctx.moveTo(w * 0.49, h * 0.62);
+        ctx.lineTo(w * 0.5, h * 0.78);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Draw Alignment Guidelines
+      if (showPostureGrid) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 1;
+        // Vertical grid lines
+        for (let x = 0; x < w; x += 60) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+        }
+        // Horizontal grid lines
+        for (let y = 0; y < h; y += 60) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+      }
+
+      // Target Line & Stance Lines
+      if (showTargetLine) {
+        // Target line
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5, h * 0.78);
+        ctx.lineTo(w * 0.5, h * 0.1);
+        ctx.stroke();
+
+        // Ball position crosshair
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.78, 14, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Swing Plane Angle Guide Line
+      if (showSwingPlane) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        // Line from ball up through chest/shoulder plane
+        ctx.moveTo(w * 0.5, h * 0.78);
+        ctx.lineTo(w * 0.32, h * 0.25);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Label
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText('SWING PLANE (60°)', w * 0.34, h * 0.27);
+      }
+
+      // Head Stability Circle
+      if (showHeadCircle) {
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(w * 0.45, h * 0.32, 28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText('HEAD STABILITY BOX', w * 0.45 - 55, h * 0.32 - 35);
+      }
+
+      // Instant Shot Tracer 2D Synthesis Overlay!
+      if (showTracerOverlay && shot.trajectoryPoints && shot.trajectoryPoints.length > 2) {
+        const ballX = w * 0.5;
+        const ballY = h * 0.78;
+
+        ctx.save();
+        ctx.shadowColor = theme.hex;
+        ctx.shadowBlur = 12;
+        ctx.strokeStyle = theme.hex;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(ballX, ballY);
+
+        // Project 3D trajectory points onto the camera viewfinder
+        const pts = shot.trajectoryPoints;
+        const maxDrawIdx = Math.floor((isReviewing ? reviewProgress : 1.0) * (pts.length - 1));
+
+        for (let i = 1; i <= maxDrawIdx; i++) {
+          const pt = pts[i];
+          // Screen projection formula
+          // Perspective shrinkage as downrange z increases
+          const depthScale = 1 / (1 + pt.z * 0.008);
+          const px = ballX + pt.x * 4 * depthScale;
+          const py = ballY - (pt.y * 3.2 + pt.z * 1.2) * depthScale;
+          ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Glowing ball tip
+        if (maxDrawIdx > 0) {
+          const tipPt = pts[maxDrawIdx];
+          const depthScale = 1 / (1 + tipPt.z * 0.008);
+          const tipX = ballX + tipPt.x * 4 * depthScale;
+          const tipY = ballY - (tipPt.y * 3.2 + tipPt.z * 1.2) * depthScale;
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      animId = requestAnimationFrame(render);
+    };
+
+    animId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(animId);
+  }, [
+    isCameraActive,
+    isReviewing,
+    reviewProgress,
+    showTargetLine,
+    showSwingPlane,
+    showHeadCircle,
+    showPostureGrid,
+    showTracerOverlay,
+    shot,
+    theme,
+  ]);
+
+  return (
+    <div
+      id="webcam-swing-recorder-section"
+      className="w-full bg-slate-900/40 backdrop-blur-md rounded-xl p-4 border border-slate-800 shadow-md flex flex-col gap-4"
+    >
+      <input ref={uploadInputRef} type="file" accept="video/mp4,video/webm,.mp4,.webm" className="hidden" onChange={handleUpload} />
+      {/* Top Header & Mode Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+            <Camera className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-xs font-bold text-white uppercase tracking-widest font-mono">
+              Swing Video Analysis & AR Tracer Viewfinder
+            </h3>
+            <p className="text-[11px] text-slate-400">Upload-first browser-local pose estimates, plus live recording and Simulated Flight.</p>
+          </div>
+        </div>
+
+        {/* View Angle / Alignment Preset */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-slate-950/80 p-0.5 rounded-lg border border-slate-800 text-xs">
+            <button
+              id="view-angle-dtl"
+              onClick={() => setViewAngle('DTL')}
+              className={`px-2.5 py-1 rounded-md font-mono transition-all ${
+                viewAngle === 'DTL' ? 'bg-emerald-500 text-slate-950 font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              DTL View
+            </button>
+            <button
+              id="view-angle-fo"
+              onClick={() => setViewAngle('FaceOn')}
+              className={`px-2.5 py-1 rounded-md font-mono transition-all ${
+                viewAngle === 'FaceOn' ? 'bg-emerald-500 text-slate-950 font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Face-On
+            </button>
+          </div>
+
+          <button id="btn-upload-swing-video" onClick={() => uploadInputRef.current?.click()} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs font-mono rounded-lg transition-all shadow-md active:scale-95">
+            <Upload className="w-3.5 h-3.5" /> Upload Swing Video
+          </button>
+          {!isCameraActive ? (
+            <button id="btn-start-webcam" onClick={startCamera} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs font-mono rounded-lg transition-all">
+              <Camera className="w-3.5 h-3.5" /> Record Live
+            </button>
+          ) : (
+            <button id="btn-stop-webcam" onClick={stopCamera} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/40 font-bold text-xs font-mono rounded-lg transition-all">Stop Webcam</button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Viewfinder Canvas & Video Container */}
+      <div className="relative w-full h-[380px] md:h-[440px] bg-slate-950/80 rounded-xl overflow-hidden border border-slate-800 shadow-xl flex items-center justify-center">
+        {/* Hidden/Active HTML Video Stream */}
+        <video
+          ref={videoRef}
+          className={`absolute inset-0 w-full h-full object-cover ${isCameraActive || uploadedVideoUrl ? 'block' : 'hidden'}`}
+          src={uploadedVideoUrl ?? undefined}
+          onLoadedMetadata={handleVideoMetadata}
+          controls={Boolean(uploadedVideoUrl)}
+          playsInline
+          muted
+          autoPlay
+        />
+
+        {/* Dynamic AR Canvas Overlay */}
+        <canvas
+          ref={canvasRef}
+          width={960}
+          height={540}
+          className="absolute inset-0 w-full h-full object-cover z-10 pointer-events-none"
+        />
+
+        {/* Live Skeleton Overlay (pose landmarks synced to video playback) */}
+        {analysisResult && (
+          <SkeletonOverlay
+            poseFrames={analysisResult.poseFrames}
+            phases={editablePhases}
+            videoElement={videoRef.current}
+            show={showSkeleton}
+          />
+        )}
+
+        {/* Countdown Overlay */}
+        {countdown !== null && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm">
+            <div className="w-20 h-20 rounded-full bg-emerald-500 text-slate-950 text-4xl font-extrabold flex items-center justify-center animate-ping font-mono">
+              {countdown}
+            </div>
+          </div>
+        )}
+
+        {/* Recording Active Indicator */}
+        {isRecording && (
+          <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 bg-red-600/90 text-white px-3 py-1 rounded-full text-[11px] font-mono font-bold animate-pulse shadow-lg">
+            <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+            RECORDING (5S)
+          </div>
+        )}
+
+        {/* Top-Right AR Tracer Badge */}
+        <div className="absolute top-3 right-3 z-20 bg-slate-900/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-slate-800 text-[10px] font-mono flex items-center gap-1.5 text-slate-300 shadow-md">
+          <Sparkles className="w-3 h-3 text-emerald-400" />
+          <span>AR TRACER ACTIVE</span>
+        </div>
+
+        {/* Bottom Bar: Instant Recorded Review Scrubber */}
+        {isReviewing && (
+          <div className="absolute bottom-3 left-3 right-3 z-20 bg-slate-900/90 backdrop-blur-md p-2.5 rounded-lg border border-slate-800 shadow-lg flex items-center gap-2.5">
+            <span className="text-[10px] font-mono text-emerald-400 font-bold uppercase">Replay:</span>
+            <input
+              id="webcam-review-scrubber"
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={reviewProgress}
+              onChange={(e) => setReviewProgress(parseFloat(e.target.value))}
+              className="flex-1 h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+            />
+            <button
+              id="btn-replay-tracer"
+              onClick={() => setReviewProgress(1.0)}
+              className="text-[10px] font-mono bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/40"
+            >
+              Full Flight
+            </button>
+          </div>
+        )}
+      </div>
+
+      {uploadedVideoUrl && <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 flex flex-col gap-2">
+        <div className="flex items-center justify-between text-xs"><span className="text-slate-300 truncate">{uploadedFileName}</span><span className="text-emerald-400 font-mono">{videoDuration.toFixed(1)}s</span></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] text-slate-400"><label>Trim start {trimStartSec.toFixed(1)}s<input type="range" min="0" max={videoDuration} step="0.1" value={trimStartSec} onChange={(event) => setTrimStartSec(Math.min(Number(event.target.value), trimEndSec - .5))} className="w-full accent-emerald-500" /></label><label>Trim end {trimEndSec.toFixed(1)}s<input type="range" min="0" max={videoDuration} step="0.1" value={trimEndSec} onChange={(event) => setTrimEndSec(Math.max(Number(event.target.value), trimStartSec + .5))} className="w-full accent-emerald-500" /></label></div>
+        {isAnalyzing ? <button onClick={cancel} className="py-2 rounded bg-amber-400 text-slate-950 font-bold text-xs font-mono">Cancel analysis · {Math.round(progress * 100)}%</button> : <button onClick={() => void runAnalysis()} disabled={Boolean(analysisError)} className="flex justify-center items-center gap-1.5 py-2 rounded bg-emerald-500 disabled:opacity-50 text-slate-950 font-bold text-xs font-mono"><Sparkles className="w-3.5 h-3.5" />Analyze swing</button>}
+      </div>}
+      {analysisError && <div className="flex gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-200"><AlertCircle className="w-4 h-4 shrink-0" />{analysisError}</div>}
+      {analysisResult && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+          <div className="flex gap-2 items-center font-bold text-emerald-400">
+            <CheckCircle2 className="w-4 h-4" />
+            Pose analysis saved locally · Quality {analysisResult.quality.score}/100
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2">
+            {analysisResult.phases.map((phase) => (
+              <button
+                key={phase.id}
+                onClick={() => { if (videoRef.current) videoRef.current.currentTime = phase.timeSec; }}
+                className="text-left rounded bg-slate-950/70 border border-slate-800 p-2"
+              >
+                <span className="text-emerald-400 font-bold">{phase.id}</span><br />
+                {phase.name}<br />
+                <span className="text-slate-500">{phase.timeSec.toFixed(2)}s · {Math.round(phase.confidence * 100)}%</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 text-slate-300">
+            <span>Spine angle estimate: {analysisResult.metrics.spineAngleEstimate ?? '—'}°</span>
+            <span>Center-shift proxy: {analysisResult.metrics.centerShiftProxy ?? '—'}</span>
+            <span>Head-movement proxy: {analysisResult.metrics.headMovementProxy ?? '—'}</span>
+            <span>Tempo estimate: {analysisResult.metrics.tempoRatio ?? '—'}:1</span>
+          </div>
+          {analysisResult.quality.messages.map((message) => (
+            <p key={message} className="text-slate-400 mt-2">• {message}</p>
+          ))}
+        </div>
+      )}
+
+      {/* Per-metric confidence labels (source, confidence, camera-angle relevance) */}
+      {analysisResult && (
+        <MetricConfidenceLabels
+          quality={analysisResult.quality}
+          perspective={analysisResult.perspective}
+        />
+      )}
+
+      {/* Phase Timeline Scrubber — only shown after analysis */}
+      {analysisResult && (
+        <PhaseTimeline
+          durationSec={analysisResult.durationSec}
+          phases={editablePhases}
+          originalPhases={originalPhases}
+          poseFrames={analysisResult.poseFrames}
+          onPhaseUpdate={handlePhaseUpdate}
+          onResetToAuto={handleResetToAuto}
+          currentTimeSec={previewTime ?? undefined}
+          onSeekPreview={handleSeekPreview}
+        />
+      )}
+
+      {/* Viewfinder Guideline Toggles & Trigger Button */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Alignment Toggles */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            id="toggle-target-line"
+            onClick={() => setShowTargetLine(!showTargetLine)}
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded-lg border transition-all ${
+              showTargetLine
+                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400 font-bold'
+                : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <TrendingUp className="w-3 h-3" />
+            Target Line
+          </button>
+
+          <button
+            id="toggle-swing-plane"
+            onClick={() => setShowSwingPlane(!showSwingPlane)}
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded-lg border transition-all ${
+              showSwingPlane
+                ? 'bg-sky-500/20 border-sky-500/50 text-sky-400 font-bold'
+                : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sliders className="w-3 h-3" />
+            Swing Plane
+          </button>
+
+          <button
+            id="toggle-head-circle"
+            onClick={() => setShowHeadCircle(!showHeadCircle)}
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded-lg border transition-all ${
+              showHeadCircle
+                ? 'bg-amber-500/20 border-amber-500/50 text-amber-400 font-bold'
+                : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Circle className="w-3 h-3" />
+            Head Stability
+          </button>
+
+          <button
+            id="toggle-posture-grid"
+            onClick={() => setShowPostureGrid(!showPostureGrid)}
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded-lg border transition-all ${
+              showPostureGrid
+                ? 'bg-purple-500/20 border-purple-500/50 text-purple-400 font-bold'
+                : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Grid className="w-3 h-3" />
+            Posture Grid
+          </button>
+
+          <button
+            id="toggle-skeleton-overlay"
+            onClick={() => setShowSkeleton(!showSkeleton)}
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded-lg border transition-all ${
+              showSkeleton
+                ? 'bg-sky-500/20 border-sky-500/50 text-sky-400 font-bold'
+                : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Eye className="w-3 h-3" />
+            Skeleton
+          </button>
+        </div>
+
+        {/* Capture / Instant Trace Action Button */}
+        <div className="flex items-center gap-2">
+          <button
+            id="btn-record-swing-trigger"
+            onClick={startRecording}
+            disabled={isRecording}
+            className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold text-xs font-mono rounded-lg transition-all shadow-md shadow-red-600/20 active:scale-95 disabled:opacity-50"
+          >
+            <Video className="w-3.5 h-3.5" />
+            RECORD & TRACE
+          </button>
+        </div>
+      </div>
+      <p className="text-[10px] leading-relaxed text-slate-500">Pose outputs are exploratory 2D estimates from visible body landmarks—not medical advice, force-plate data, clubhead data, ball-flight measurement, or launch-monitor precision. The tracer remains <span className="text-emerald-400">Simulated Flight</span>.</p>
+    </div>
+  );
+};

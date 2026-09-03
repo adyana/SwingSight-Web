@@ -1,0 +1,6 @@
+{
+  "name": "Golf Swing Analyzer & 3D Shot Tracer",
+  "description": "Full-stack Golf Swing Analyzer and 3D Shot Tracer featuring interactive 3D fairway view, launch monitor aerodynamics telemetry, kinematic swing mechanics, live webcam recorder, and club dispersion matrix.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
