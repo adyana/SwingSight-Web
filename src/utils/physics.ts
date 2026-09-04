@@ -165,6 +165,11 @@ export function calculateShotFlight(params: FlightInputParams): ShotTelemetry {
     }
   }
 
+  // Safety: ensure hangTime is never zero to prevent division-by-zero in playback ticker
+  if (hangTime <= 0) {
+    hangTime = t > 0 ? t : 0.5;
+  }
+
   // 7. Carry Distance (yards) & Landing Angle
   const carryDistance = parseFloat((posZ_ft * FEET_TO_YARDS).toFixed(1));
   const lateralDeviation = parseFloat((posX_ft * FEET_TO_YARDS).toFixed(1));

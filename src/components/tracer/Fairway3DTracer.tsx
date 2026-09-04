@@ -317,9 +317,36 @@ export const Fairway3DTracer: React.FC<Fairway3DTracerProps> = ({
     return () => {
       if (animFrameIdRef.current) cancelAnimationFrame(animFrameIdRef.current);
       resizeObserver.disconnect();
+
+      // Dispose all scene objects (meshes, lines, geometries, materials)
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          if (obj.geometry) obj.geometry.dispose();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else if (obj.material) {
+            obj.material.dispose();
+          }
+        } else if (obj instanceof THREE.Line) {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material && typeof (obj.material as THREE.Material).dispose === 'function') {
+            (obj.material as THREE.Material).dispose();
+          }
+        }
+      });
+
+      // Clear all refs
+      ballMeshRef.current = null;
+      ballGlowRef.current = null;
+      ribbonMeshRef.current = null;
+      secondaryRibbonMeshRef.current = null;
+      apexMarkerGroupRef.current = null;
+      landingMarkerGroupRef.current = null;
+      sceneRef.current = null;
+      cameraRef.current = null;
+
       renderer.dispose();
-      groundGeo.dispose();
-      groundMat.dispose();
+      rendererRef.current = null;
     };
   }, []);
 
@@ -460,6 +487,11 @@ export const Fairway3DTracer: React.FC<Fairway3DTracerProps> = ({
     if (secondaryRibbonMeshRef.current) {
       scene.remove(secondaryRibbonMeshRef.current);
       secondaryRibbonMeshRef.current.geometry.dispose();
+      if (Array.isArray(secondaryRibbonMeshRef.current.material)) {
+        secondaryRibbonMeshRef.current.material.forEach((m) => m.dispose());
+      } else {
+        secondaryRibbonMeshRef.current.material.dispose();
+      }
       secondaryRibbonMeshRef.current = null;
     }
 

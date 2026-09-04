@@ -83,4 +83,36 @@ describe('calculateShotFlight', () => {
     expect(shot.biomechanics.addressSpine).toBe(28);
     expect(shot.biomechanics.tempoRatio).toBe(3.0);
   });
+
+  it('hangTime is always positive even for extreme parameters', () => {
+    // Test with very low clubhead speed and extreme attack angle
+    const extremeShot = calculateShotFlight({
+      ...defaultParams,
+      clubheadSpeed: 40,
+      attackAngle: -10,
+      swingPath: 0,
+      faceAngle: 0,
+    });
+    expect(extremeShot.hangTime).toBeGreaterThan(0);
+    // Prevents division-by-zero in playback animation ticker
+    expect(Number.isFinite(extremeShot.hangTime)).toBe(true);
+  });
+
+  it('trajectory ends near ground level (y ≈ 0)', () => {
+    const shot = calculateShotFlight(defaultParams);
+    const lastPoint = shot.trajectoryPoints[shot.trajectoryPoints.length - 1];
+    // Ground roll points should have y = 0
+    expect(lastPoint.y).toBe(0);
+  });
+
+  it('lateral deviation reflects face-to-path curvature', () => {
+    const straight = calculateShotFlight({ ...defaultParams, faceAngle: 0, swingPath: 0 });
+    const draw = calculateShotFlight({ ...defaultParams, faceAngle: -2, swingPath: 3 });
+    const fade = calculateShotFlight({ ...defaultParams, faceAngle: 2, swingPath: -3 });
+    // Draw should have positive lateral deviation (right for right-handed)
+    // Fade should have negative lateral deviation (left for right-handed)
+    // Both should deviate more than straight
+    expect(Math.abs(draw.lateralDeviation)).toBeGreaterThan(Math.abs(straight.lateralDeviation));
+    expect(Math.abs(fade.lateralDeviation)).toBeGreaterThan(Math.abs(straight.lateralDeviation));
+  });
 });

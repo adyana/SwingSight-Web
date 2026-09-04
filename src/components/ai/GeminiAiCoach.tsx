@@ -37,6 +37,10 @@ export const GeminiAiCoach: React.FC<GeminiAiCoachProps> = ({ shot, poseAnalysis
           poseAnalysis: poseAnalysis ?? null,
         }),
       });
+      if (!response.ok) {
+        const errText = await response.text().catch(() => response.statusText);
+        throw new Error(`Server error ${response.status}: ${errText}`);
+      }
       const data = await response.json();
       if (data.analysis) {
         setAnalysis(data.analysis);
@@ -154,6 +158,10 @@ export const GeminiAiCoach: React.FC<GeminiAiCoachProps> = ({ shot, poseAnalysis
           lieCondition: 'Fairway Tight Lie',
         }),
       });
+      if (!response.ok) {
+        const errText = await response.text().catch(() => response.statusText);
+        throw new Error(`Server error ${response.status}: ${errText}`);
+      }
       const data = await response.json();
       if (data.recommendation) {
         setCaddyRec(data.recommendation);
