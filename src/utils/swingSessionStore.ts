@@ -41,6 +41,18 @@ export async function loadSwingSessions(): Promise<PersistedSwingSession[]> {
   return sessions.sort((a, b) => b.createdAt - a.createdAt);
 }
 
+export async function clearSwingSessions(): Promise<void> {
+  if (!('indexedDB' in window)) return;
+  const database = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readwrite');
+    transaction.objectStore(STORE_NAME).clear();
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+  });
+  database.close();
+}
+
 export async function deleteSwingSession(id: string): Promise<void> {
   if (!('indexedDB' in window)) return;
   const database = await openDatabase();

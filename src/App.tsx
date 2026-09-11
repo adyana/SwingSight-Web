@@ -3,6 +3,7 @@ import { GOLF_CLUBS, SHOT_PRESETS, TRACER_THEMES } from './data/golfClubs';
 import { ShotTelemetry, ClubSpec, ShotPreset, TracerThemeConfig } from './types/golf';
 import type { SwingAnalysisResult } from './types/swingAnalysis';
 import { calculateShotFlight } from './utils/physics';
+import { validateVideoFile } from './utils/uploadValidation';
 
 // Components
 import { Fairway3DTracer } from './components/tracer/Fairway3DTracer';
@@ -19,6 +20,7 @@ import { History } from 'lucide-react';
 
 import {
   Activity,
+  AlertCircle,
   Compass,
   Layers,
   Sparkles,
@@ -32,6 +34,7 @@ import {
   Zap,
   Play,
   RotateCcw,
+  Upload,
 } from 'lucide-react';
 
 export default function App() {
@@ -65,6 +68,12 @@ export default function App() {
   const [comparisonShot, setComparisonShot] = useState<ShotTelemetry | null>(null);
   const [comparisonTheme, setComparisonTheme] = useState<TracerThemeConfig>(TRACER_THEMES[4]); // Tour Violet/Pink
   const [latestSwingAnalysis, setLatestSwingAnalysis] = useState<SwingAnalysisResult | null>(null);
+
+  // External swing-video upload — driven by the main-page header Upload button.
+  const [externalUpload, setExternalUpload] = useState<{ id: number; file: File } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const headerUploadInputRef = useRef<HTMLInputElement>(null);
+  const uploadRequestIdRef = useRef(0);
 
   // Initial Shot Telemetry Generation
   const [currentShot, setCurrentShot] = useState<ShotTelemetry>(() => {
@@ -137,6 +146,48 @@ export default function App() {
     tempF,
     shotHistory.length,
   ]);
+
+  // When pose analysis completes, fold the measured metrics into the live shot
+  // so the telemetry / biomechanics displays reflect what was actually analyzed.
+  const handleAnalysisComplete = useCallback((analysis: SwingAnalysisResult) => {
+    setLatestSwingAnalysis(analysis);
+
+    setCurrentShot((prev) => {
+      const m = analysis.metrics;
+      // Only overwrite biomechanics fields the video pose model actually measured.
+      const biomechanics = { ...prev.biomechanics };
+      if (m.spineAngleEstimate != null) biomechanics.addressSpine = m.spineAngleEstimate;
+      if (m.tempoRatio != null) biomechanics.tempoRatio = m.tempoRatio;
+      if (m.backswingTimeSec != null) biomechanics.backswingTimeSec = m.backswingTimeSec;
+      if (m.downswingTimeSec != null) biomechanics.downswingTimeSec = m.downswingTimeSec;
+
+      return {
+        ...prev,
+        biomechanics,
+        shotName: `${prev.club.name} · Video Analyzed Swing`,
+      };
+    });
+  }, []);
+
+  // Main-page "Upload Swing" — validate the chosen video, jump to the swing
+  // video view, and hand the file straight into the swing-analysis engine
+  // (the WebcamSwingRecorder auto-runs pose analysis once it loads).
+  const handleHeaderUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const validation = validateVideoFile(file);
+    if (!validation.valid) {
+      setUploadError(validation.errorMessage);
+      return;
+    }
+
+    setUploadError(null);
+    uploadRequestIdRef.current += 1;
+    setExternalUpload({ id: uploadRequestIdRef.current, file });
+    setActiveMainTab('webcam');
+  }, []);
 
   // Handle Preset Selection
   const handlePresetSelect = (preset: ShotPreset) => {
@@ -252,6 +303,15 @@ export default function App() {
           <div className="hidden sm:block h-7 w-px bg-slate-800" />
           <div className="flex items-center gap-2.5">
             <button
+              id="header-btn-upload-swing-video"
+              onClick={() => headerUploadInputRef.current?.click()}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-800/80 border border-slate-700 hover:border-emerald-500/50 text-slate-200 hover:text-emerald-300 text-xs font-mono font-semibold uppercase tracking-wider rounded-lg transition-colors"
+              title="Upload a swing video and run the swing-analysis engine"
+            >
+              <Upload className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Upload Swing</span>
+            </button>
+            <button
               id="header-btn-new-session"
               onClick={() => {
                 setShotHistory([currentShot]);
@@ -271,10 +331,27 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        {/* Hidden input backing the main-page Upload Swing button */}
+        <input
+          ref={headerUploadInputRef}
+          type="file"
+          accept="video/mp4,video/webm,.mp4,.webm"
+          className="hidden"
+          onChange={handleHeaderUpload}
+        />
       </header>
 
       {/* Main App Content Layout */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-6 flex flex-col gap-5">
+        {/* Upload error banner (from the main-page Upload Swing button) */}
+        {uploadError && (
+          <div className="flex gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {uploadError}
+          </div>
+        )}
+
         {/* TOP SECTION: Visualizer Stage & Playback Controls */}
         <section className="flex flex-col gap-3">
           {/* Stage View Tabs */}
@@ -424,8 +501,9 @@ export default function App() {
               <WebcamSwingRecorder
                 shot={currentShot}
                 theme={selectedTheme}
+                externalUpload={externalUpload}
                 onSynthesizeTracer={handleTriggerNewShot}
-                onAnalysisComplete={setLatestSwingAnalysis}
+                onAnalysisComplete={handleAnalysisComplete}
               />
             )}
           </div>

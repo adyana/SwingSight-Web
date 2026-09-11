@@ -1,0 +1,197 @@
+{
+  "metadata.json": {
+    "mtime": 1788311286.0,
+    "ast_hash": "408091be522372de8ffdc300c0685352",
+    "semantic_hash": "408091be522372de8ffdc300c0685352"
+  },
+  "package.json": {
+    "mtime": 1788406454.0976315,
+    "ast_hash": "0fcd8edc15ac70fc913dbf17c4a87e50",
+    "semantic_hash": "0fcd8edc15ac70fc913dbf17c4a87e50"
+  },
+  "server.ts": {
+    "mtime": 1788414505.7354689,
+    "ast_hash": "734790965b67ee4e7e7f507ffc13dea3",
+    "semantic_hash": "734790965b67ee4e7e7f507ffc13dea3"
+  },
+  "src/App.tsx": {
+    "mtime": 1788401248.9713335,
+    "ast_hash": "5a2647f2d9adfc076f9a39435c7626c2",
+    "semantic_hash": "5a2647f2d9adfc076f9a39435c7626c2"
+  },
+  "src/__tests__/server.test.ts": {
+    "mtime": 1788406556.2934172,
+    "ast_hash": "3a70221474dd3567ec6c678d7a94037c",
+    "semantic_hash": "3a70221474dd3567ec6c678d7a94037c"
+  },
+  "src/components/ai/GeminiAiCoach.tsx": {
+    "mtime": 1788450942.3253312,
+    "ast_hash": "cbb68d3ab9635f36e945b67dffab1c0f",
+    "semantic_hash": "cbb68d3ab9635f36e945b67dffab1c0f"
+  },
+  "src/components/biomechanics/BiomechanicsKinematics.tsx": {
+    "mtime": 1788357518.362793,
+    "ast_hash": "d74226d18afb0e8bc74bdef2963d0b90",
+    "semantic_hash": "d74226d18afb0e8bc74bdef2963d0b90"
+  },
+  "src/components/biomechanics/MetricConfidenceLabels.tsx": {
+    "mtime": 1788357588.447248,
+    "ast_hash": "3c12721826933efe202a7055925c83dc",
+    "semantic_hash": "3c12721826933efe202a7055925c83dc"
+  },
+  "src/components/biomechanics/PhaseTimeline.tsx": {
+    "mtime": 1788357340.903096,
+    "ast_hash": "70d7d7d0c2581da2d2cf32091a7e0a0d",
+    "semantic_hash": "70d7d7d0c2581da2d2cf32091a7e0a0d"
+  },
+  "src/components/biomechanics/__tests__/MetricConfidenceLabels.test.tsx": {
+    "mtime": 1788358091.196527,
+    "ast_hash": "418ca754cc0adc9bae366939e69b88a0",
+    "semantic_hash": "418ca754cc0adc9bae366939e69b88a0"
+  },
+  "src/components/biomechanics/__tests__/PhaseTimeline.test.tsx": {
+    "mtime": 1788357879.3831964,
+    "ast_hash": "58fc2bff05e883aed1871c651ae6a3b9",
+    "semantic_hash": "58fc2bff05e883aed1871c651ae6a3b9"
+  },
+  "src/components/dispersion/DispersionClubMatrix.tsx": {
+    "mtime": 1788311286.0,
+    "ast_hash": "dc5fb5e10fd837c598585639690ea0fd",
+    "semantic_hash": "dc5fb5e10fd837c598585639690ea0fd"
+  },
+  "src/components/recorder/SkeletonOverlay.tsx": {
+    "mtime": 1788357396.3472848,
+    "ast_hash": "57b14b9b01d17668fa08cfdc8bd1e429",
+    "semantic_hash": "57b14b9b01d17668fa08cfdc8bd1e429"
+  },
+  "src/components/recorder/WebcamSwingRecorder.tsx": {
+    "mtime": 1788358040.550228,
+    "ast_hash": "73ef13375f5cf93cae0bad2180b656c1",
+    "semantic_hash": "73ef13375f5cf93cae0bad2180b656c1"
+  },
+  "src/components/recorder/__tests__/SkeletonOverlay.test.tsx": {
+    "mtime": 1788357906.842226,
+    "ast_hash": "4dc70ff1ac54cc6d90c884141d323749",
+    "semantic_hash": "4dc70ff1ac54cc6d90c884141d323749"
+  },
+  "src/components/session/SessionHistoryPanel.tsx": {
+    "mtime": 1788406784.0649517,
+    "ast_hash": "2c5ed85e3d46d5dc968da2c77b0f3719",
+    "semantic_hash": "2c5ed85e3d46d5dc968da2c77b0f3719"
+  },
+  "src/components/session/__tests__/SessionHistoryPanel.test.tsx": {
+    "mtime": 1788406848.2018085,
+    "ast_hash": "a582d4f778845c8ccbb04c4c55acdb78",
+    "semantic_hash": "a582d4f778845c8ccbb04c4c55acdb78"
+  },
+  "src/components/telemetry/TelemetryDashboard.tsx": {
+    "mtime": 1788311286.0,
+    "ast_hash": "fb3b77a0fa8255b7a0680aba0d23f7f7",
+    "semantic_hash": "fb3b77a0fa8255b7a0680aba0d23f7f7"
+  },
+  "src/components/tracer/ElevationProfile2D.tsx": {
+    "mtime": 1788311286.0,
+    "ast_hash": "72c6c204ce1189654b41819f06cdf4d4",
+    "semantic_hash": "72c6c204ce1189654b41819f06cdf4d4"
+  },
+  "src/components/tracer/Fairway3DTracer.tsx": {
+    "mtime": 1788450906.4813635,
+    "ast_hash": "585abe315b00c01a747bf6f396a0f33e",
+    "semantic_hash": "585abe315b00c01a747bf6f396a0f33e"
+  },
+  "src/components/tracer/PlaybackControls.tsx": {
+    "mtime": 1788311286.0,
+    "ast_hash": "9ecba212195982b3ed82d1d68cc0127e",
+    "semantic_hash": "9ecba212195982b3ed82d1d68cc0127e"
+  },
+  "src/components/tracer/TopDownFlightMap.tsx": {
+    "mtime": 1788311286.0,
+    "ast_hash": "9b03fb8b6be6b80d0c3906c36bbd53d0",
+    "semantic_hash": "9b03fb8b6be6b80d0c3906c36bbd53d0"
+  },
+  "src/data/golfClubs.ts": {
+    "mtime": 1788311286.0,
+    "ast_hash": "f5b8c82cefb4278b7c2927ad8fe26e64",
+    "semantic_hash": "f5b8c82cefb4278b7c2927ad8fe26e64"
+  },
+  "src/hooks/useVideoPoseAnalysis.ts": {
+    "mtime": 1788347735.6850474,
+    "ast_hash": "908862711c9d3e12439f959242719cf6",
+    "semantic_hash": "908862711c9d3e12439f959242719cf6"
+  },
+  "src/main.tsx": {
+    "mtime": 1788311286.0,
+    "ast_hash": "2b36426d5ad7e08ef79746aa524f4fb7",
+    "semantic_hash": "2b36426d5ad7e08ef79746aa524f4fb7"
+  },
+  "src/test-setup.ts": {
+    "mtime": 1788349598.2623007,
+    "ast_hash": "f043c5771228d8365a8d26eb076261ae",
+    "semantic_hash": "f043c5771228d8365a8d26eb076261ae"
+  },
+  "src/types/golf.ts": {
+    "mtime": 1788311286.0,
+    "ast_hash": "3d6110037b359419b06c01ee67e03e50",
+    "semantic_hash": "3d6110037b359419b06c01ee67e03e50"
+  },
+  "src/types/swingAnalysis.ts": {
+    "mtime": 1788357268.0030818,
+    "ast_hash": "56fa3ebe589d451acae773e53c398138",
+    "semantic_hash": "56fa3ebe589d451acae773e53c398138"
+  },
+  "src/utils/__tests__/physics.test.ts": {
+    "mtime": 1788450999.481593,
+    "ast_hash": "1f54d67f93f7f2ccaed504b569f0865b",
+    "semantic_hash": "1f54d67f93f7f2ccaed504b569f0865b"
+  },
+  "src/utils/__tests__/poseAnalysisUtils.test.ts": {
+    "mtime": 1788357748.457191,
+    "ast_hash": "24b8ccac7802fc623491cbeb278bf416",
+    "semantic_hash": "24b8ccac7802fc623491cbeb278bf416"
+  },
+  "src/utils/__tests__/swingSessionStore.test.ts": {
+    "mtime": 1788406905.4729323,
+    "ast_hash": "2d6fe29302b0881055fea39f660f9fdf",
+    "semantic_hash": "2d6fe29302b0881055fea39f660f9fdf"
+  },
+  "src/utils/__tests__/uploadValidation.test.ts": {
+    "mtime": 1788348089.97049,
+    "ast_hash": "ec5f10af67ff34ca63493ef857293617",
+    "semantic_hash": "ec5f10af67ff34ca63493ef857293617"
+  },
+  "src/utils/physics.ts": {
+    "mtime": 1788450968.6498568,
+    "ast_hash": "b572a60b2d5b77c66f172efa50a4c85e",
+    "semantic_hash": "b572a60b2d5b77c66f172efa50a4c85e"
+  },
+  "src/utils/poseAnalysisUtils.ts": {
+    "mtime": 1788357302.514078,
+    "ast_hash": "6f8a74be2a1d32f115afd9dbde672cad",
+    "semantic_hash": "6f8a74be2a1d32f115afd9dbde672cad"
+  },
+  "src/utils/swingSessionStore.ts": {
+    "mtime": 1788401068.4561114,
+    "ast_hash": "06aa428c91a93048e9bf0f54ae6c1b97",
+    "semantic_hash": "06aa428c91a93048e9bf0f54ae6c1b97"
+  },
+  "src/utils/uploadValidation.ts": {
+    "mtime": 1788347263.833992,
+    "ast_hash": "94417abb74cad645b763053bde978cb3",
+    "semantic_hash": "94417abb74cad645b763053bde978cb3"
+  },
+  "tsconfig.json": {
+    "mtime": 1788311286.0,
+    "ast_hash": "8827451c4e35790dd3f3538c265e7d15",
+    "semantic_hash": "8827451c4e35790dd3f3538c265e7d15"
+  },
+  "vite.config.ts": {
+    "mtime": 1788311286.0,
+    "ast_hash": "001490e62a4724eb274bc8a32c1e31bc",
+    "semantic_hash": "001490e62a4724eb274bc8a32c1e31bc"
+  },
+  "vitest.config.ts": {
+    "mtime": 1788349654.5567167,
+    "ast_hash": "c5c4d42a85403e4e7f05a791d1de065f",
+    "semantic_hash": "c5c4d42a85403e4e7f05a791d1de065f"
+  }
+}

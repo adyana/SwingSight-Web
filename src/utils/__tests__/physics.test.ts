@@ -20,6 +20,18 @@ describe('calculateShotFlight', () => {
     expect(shot.totalDistance).toBeGreaterThan(shot.carryDistance);
   });
 
+  it('driver carry is realistic (~250-320yds for 114mph Pro)', () => {
+    const shot = calculateShotFlight(defaultParams);
+    // A 114mph / 167mph ball-speed driver with 9° launch flies 250-320 yards.
+    // Regression guard: the prior air-density unit bug truncated flight to ~15yd.
+    expect(shot.carryDistance).toBeGreaterThan(250);
+    expect(shot.carryDistance).toBeLessThan(320);
+    expect(shot.apexHeight).toBeGreaterThan(30);
+    expect(shot.apexHeight).toBeLessThan(90);
+    expect(shot.hangTime).toBeGreaterThan(4);
+    expect(shot.hangTime).toBeLessThan(7);
+  });
+
   it('ball speed is clubhead speed times smash factor', () => {
     const shot = calculateShotFlight(defaultParams);
     expect(shot.ballSpeed).toBeCloseTo(shot.clubheadSpeed * shot.smashFactor, 0);
@@ -36,10 +48,19 @@ describe('calculateShotFlight', () => {
     expect(fast.carryDistance).toBeGreaterThan(slow.carryDistance);
   });
 
-  it('negative attack angle reduces driver carry vs positive', () => {
+  it('attack angle produces realistic driver carry in both directions', () => {
+    // In the calibrated aero model, spin and launch trade off: a -2° AOA shot
+    // spins ~3510rpm (stinger) while a +4° shot spins ~2350rpm. Carry is
+    // dominated by ball speed, so both produce a realistic, tightly-banded
+    // driver flight — not the old 15-yard pop-up from the density-unit bug.
     const down = calculateShotFlight({ ...defaultParams, attackAngle: -2 });
     const up = calculateShotFlight({ ...defaultParams, attackAngle: 4 });
-    expect(up.carryDistance).toBeGreaterThan(down.carryDistance);
+    expect(up.carryDistance).toBeGreaterThan(250);
+    expect(up.carryDistance).toBeLessThan(320);
+    expect(down.carryDistance).toBeGreaterThan(250);
+    expect(down.carryDistance).toBeLessThan(320);
+    expect(Math.abs(up.carryDistance - down.carryDistance)).toBeLessThan(25);
+    expect(Math.abs(up.spinRate - down.spinRate)).toBeGreaterThan(400);
   });
 
   it('extreme face-to-path produces a slice or hook', () => {

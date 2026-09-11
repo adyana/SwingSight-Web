@@ -56,8 +56,6 @@ export function calculateShotFlight(params: FlightInputParams): ShotTelemetry {
   const totalSpin = Math.round(Math.sqrt(backspin * backspin + sidespin * sidespin));
 
   // 6. 3D Aerodynamic Flight Numerical Integration (Runge-Kutta / Step integrator)
-  const MPS_TO_MPH = 2.23694;
-  const YARDS_TO_FEET = 3.0;
   const FEET_TO_YARDS = 1.0 / 3.0;
   const FT_PER_SEC_PER_MPH = 1.46667;
 
@@ -98,7 +96,11 @@ export function calculateShotFlight(params: FlightInputParams): ShotTelemetry {
   const ballMass_lbs = 0.1012; // 45.93g
   const ballRadius_ft = 0.069; // 1.68 inches diameter
   const ballArea_sqft = Math.PI * ballRadius_ft * ballRadius_ft;
-  const airDensity = 0.0765; // lbs/cu.ft
+  // Air density in SLUGS/ft³ (mass density) at sea level 59°F.
+  // 0.0765 lbm/ft³ divided by gravity → 0.002378 slugs/ft³.
+  // Using the weight density directly (0.0765) would inflate forces 32×,
+  // causing the ball to decelerate almost instantly (~15yd carry).
+  const airDensity = 0.0765 / g; // slugs/ft³
 
   while (!hitGround && t < 12.0) {
     t += dt;
@@ -115,8 +117,11 @@ export function calculateShotFlight(params: FlightInputParams): ShotTelemetry {
     const dragDecel = (dragForce * g) / (ballMass_lbs * currentV_ft_s);
 
     // Lift coefficient Cl from backspin (Magnus effect)
+    // Boost factor (0.42) calibrates the simplified spin model toward real
+    // Trackman carry distances for a 114mph driver (~277yd) without
+    // over-lofting short-iron apex heights.
     const spinFactor = (currentBackspin * 2 * Math.PI * ballRadius_ft) / (60 * currentV_ft_s);
-    const cl = Math.min(0.40, Math.max(0.05, 0.28 * Math.pow(spinFactor, 0.4)));
+    const cl = Math.min(0.40, Math.max(0.05, 0.42 * Math.pow(spinFactor, 0.4)));
     const liftForce = 0.5 * airDensity * ballArea_sqft * cl * currentV_ft_s * currentV_ft_s;
     const liftAccel = (liftForce * g) / ballMass_lbs;
 

@@ -14,7 +14,6 @@ import {
   Eye,
   Sliders,
   CheckCircle2,
-  Upload,
   FileVideo,
   X,
 } from 'lucide-react';
@@ -33,6 +32,8 @@ interface WebcamSwingRecorderProps {
   theme: TracerThemeConfig;
   onSynthesizeTracer: () => void;
   onAnalysisComplete?: (analysis: SwingAnalysisResult) => void;
+  /** Optional externally-supplied video file (e.g. from the main header Upload button). */
+  externalUpload?: { id: number; file: File } | null;
 }
 
 export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
@@ -40,13 +41,16 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   theme,
   onSynthesizeTracer,
   onAnalysisComplete,
+  externalUpload,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
-  const uploadInputRef = useRef<HTMLInputElement>(null);
   const uploadedUrlRef = useRef<string | null>(null);
+  // When a video is pushed in from the main-page header, auto-run the
+  // swing-analysis engine as soon as the video metadata is available.
+  const pendingAutoRunRef = useRef(false);
   const { analyze, cancel, isAnalyzing, progress } = useVideoPoseAnalysis();
 
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
@@ -82,38 +86,100 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     setUploadedVideoUrl(url);
   };
 
-  const handleUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    const validation = validateVideoFile(file);
-    if (!validation.valid) { setAnalysisError(validation.errorMessage); return; }
-    stopCamera();
-    setAnalysisError(null); setAnalysisResult(null); setAnalysisSource('upload'); setUploadedFileName(file.name);
-    replaceUploadedVideo(URL.createObjectURL(file));
-  };
+  // Consume a video file pushed in from the main-page header Upload button and
+  // feed it straight into the swing-analysis engine (useVideoPoseAnalysis).
+  useEffect(() => {
+    if (!externalUpload) return;
+    const { file } = externalUpload;
 
+    const validation = validateVideoFile(file);
+    if (!validation.valid) {
+      setAnalysisError(validation.errorMessage);
+      return;
+    }
+
+    stopCamera();
+    setAnalysisError(null);
+    setAnalysisResult(null);
+    setAnalysisSource('upload');
+    setUploadedFileName(file.name);
+    setIsReviewing(false);
+    // Reset duration so the auto-run effect waits for the new video's
+    // onLoadedMetadata before kicking off analysis (prevents stale trim
+    // values from a previously-loaded video).
+    setVideoDuration(0);
+    replaceUploadedVideo(URL.createObjectURL(file));
+    pendingAutoRunRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalUpload?.id]);
+
+  // When uploadedVideoUrl changes, check if metadata is already available
+  // (e.g. cached/synchronous load in some browsers).
+  useEffect(() => {
+    if (!uploadedVideoUrl) return;
+    const video = videoRef.current;
+    if (video && video.readyState >= 1 && pendingAutoRunRef.current) {
+      handleVideoMetadata();
+    }
+  }, [uploadedVideoUrl]);
   const handleVideoMetadata = () => {
     const duration = videoRef.current?.duration ?? 0;
-    if (!Number.isFinite(duration) || duration < 2 || duration > 30) { setAnalysisError(`Use one swing between 2 and 30 seconds. This video is ${duration.toFixed(1)} seconds.`); return; }
-    setVideoDuration(duration); setTrimStartSec(0); setTrimEndSec(duration); setAnalysisError(null);
+    if (!Number.isFinite(duration) || duration < 2 || duration > 30) {
+      setAnalysisError(`Use one swing between 2 and 30 seconds. This video is ${duration.toFixed(1)} seconds.`);
+      return;
+    }
+    setVideoDuration(duration);
+    setTrimStartSec(0);
+    setTrimEndSec(duration);
+    setAnalysisError(null);
+
+    // If this upload was externally triggered (from the header button),
+    // kick off analysis immediately with the newly loaded duration.
+    if (pendingAutoRunRef.current) {
+      pendingAutoRunRef.current = false;
+      void runAnalysisWithDuration(duration);
+    }
   };
 
-  const runAnalysis = async () => {
+  const runAnalysisWithDuration = async (durationOverride?: number) => {
     const video = videoRef.current;
-    if (!video || !uploadedVideoUrl || !videoDuration) { setAnalysisError('Choose a valid swing video before analyzing.'); return; }
+    const dur = durationOverride ?? videoDuration;
+    const trimEnd = durationOverride ?? trimEndSec;
+    const trimStart = durationOverride ? 0 : trimStartSec;
+
+    if (!video || !uploadedVideoUrl || !dur) {
+      setAnalysisError('Choose a valid swing video before analyzing.');
+      return;
+    }
     try {
       setAnalysisError(null);
-      const result = await analyze({ video, source: analysisSource, perspective: viewAngle, trimStartSec, trimEndSec });
+      const result = await analyze({
+        video,
+        source: analysisSource,
+        perspective: viewAngle,
+        trimStartSec: trimStart,
+        trimEndSec: trimEnd,
+      });
       setAnalysisResult(result);
       setEditablePhases([...result.phases]);
       setOriginalPhases([...result.phases]);
       onAnalysisComplete?.(result);
-      await saveSwingSession({ id: result.id, createdAt: result.createdAt, source: analysisSource, perspective: viewAngle, fileName: uploadedFileName || 'Recorded swing.webm', analysis: result });
+      await saveSwingSession({
+        id: result.id,
+        createdAt: result.createdAt,
+        source: analysisSource,
+        perspective: viewAngle,
+        fileName: uploadedFileName || 'Recorded swing.webm',
+        analysis: result,
+      });
     } catch (error) {
-      if ((error as DOMException).name !== 'AbortError') setAnalysisError(error instanceof Error ? error.message : 'Video analysis failed.');
+      if ((error as DOMException).name !== 'AbortError') {
+        setAnalysisError(error instanceof Error ? error.message : 'Video analysis failed.');
+      }
     }
   };
+
+  const runAnalysis = () => runAnalysisWithDuration();
 
   /* ---- Phase correction handlers ---- */
 
@@ -449,7 +515,6 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       id="webcam-swing-recorder-section"
       className="w-full bg-slate-900/40 backdrop-blur-md rounded-xl p-4 border border-slate-800 shadow-md flex flex-col gap-4"
     >
-      <input ref={uploadInputRef} type="file" accept="video/mp4,video/webm,.mp4,.webm" className="hidden" onChange={handleUpload} />
       {/* Top Header & Mode Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -460,7 +525,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             <h3 className="text-xs font-bold text-white uppercase tracking-widest font-mono">
               Swing Video Analysis & AR Tracer Viewfinder
             </h3>
-            <p className="text-[11px] text-slate-400">Upload-first browser-local pose estimates, plus live recording and Simulated Flight.</p>
+            <p className="text-[11px] text-slate-400">Use the Upload Swing button in the top header to feed a video into the pose-analysis engine, record live below, or fly a Simulated Flight.</p>
           </div>
         </div>
 
@@ -487,9 +552,6 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             </button>
           </div>
 
-          <button id="btn-upload-swing-video" onClick={() => uploadInputRef.current?.click()} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs font-mono rounded-lg transition-all shadow-md active:scale-95">
-            <Upload className="w-3.5 h-3.5" /> Upload Swing Video
-          </button>
           {!isCameraActive ? (
             <button id="btn-start-webcam" onClick={startCamera} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs font-mono rounded-lg transition-all">
               <Camera className="w-3.5 h-3.5" /> Record Live
