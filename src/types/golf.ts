@@ -1,5 +1,5 @@
 /**
- * Golf Swing Analyzer & 3D Shot Tracer Data Types
+ * SwingSight Web — Golf Swing Analyzer & 3D Shot Tracer Data Types
  */
 
 export type ClubCategory = 'wood' | 'iron' | 'wedge' | 'hybrid';

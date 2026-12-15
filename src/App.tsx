@@ -295,11 +295,11 @@ export default function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight text-white font-sans">
-                AERO-TRACER <span className="text-emerald-400 font-mono text-xs ml-1">v4.2</span>
+                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v0.1.0</span>
               </h1>
             </div>
             <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">
-              Elite Performance Analysis
+              Golf Swing Analyzer &amp; 3D Shot Tracer
             </p>
           </div>
         </div>
@@ -716,7 +716,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-slate-800 bg-slate-900/50 py-4 px-6 text-center text-xs text-slate-500 font-mono">
-        Apex Tour Tracer 3D • Broadcast Launch Monitor & Biomechanical Analysis Engine
+        SwingSight Web • Broadcast Launch Monitor & Biomechanical Analysis Engine
       </footer>
     </div>
   );

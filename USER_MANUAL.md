@@ -34,12 +34,14 @@ npm run dev
 
 Open **http://localhost:3000** in your browser. The app loads with a default Driver shot pre-configured.
 
+![SwingSight Web — initial 3D tracer view](docs/validation-assets/01-initial-3d.jpg)
+
 ### Your First Shot
 
 1. Select a club from the **Club Selector** dropdown (top-left)
 2. Adjust the **Clubhead Speed** slider
 3. Set **Attack Angle**, **Swing Path**, and **Face Angle** as desired
-4. Click the **"Fire Shot"** button (or press any of the **Shot Preset** chips)
+4. Click the **LAUNCH** button (or press any of the **Shot Preset** chips in the Telemetry tab)
 5. Watch the 3D ball flight animate across the fairway
 
 ---
@@ -295,6 +297,8 @@ When no shots exist for a club, tour-calibrated default values are shown.
 
 Click **"Analyze Swing"** (button label: *ANALYZE SHOT DELIVERY*) to get local, rule-based feedback — computed instantly in your browser from the shot telemetry. No account, API key, or network connection is needed, and no data leaves your device.
 
+![Local Coach results](docs/validation-assets/03-local-coach.jpg)
+
 **Output includes:**
 - **Shot Shape Classification**: based on launch, spin, and delivery angles
 - **Strengths**: what the swing does well (launch, contact, angle)
@@ -351,6 +355,8 @@ Coaching is a deterministic local rule engine (`coachRules.ts`): the same shot a
 4. The phase timeline shows detected swing phases (P1 Address → P2 Takeaway → P4 Top → P5 Transition → P7 Impact → P8 Finish) — drag markers to correct them; metrics recalculate, and *Reset to auto* restores the detected phases
 5. Confidence labels indicate the quality of each metric. A metric shown as **—** means it could not be estimated plausibly from that clip (the app suppresses nonsense values rather than guessing)
 
+![Analysed swing video with skeleton overlay (validated Dec 2026)](docs/validation-assets/video-suvichaya-after-analysis.jpg)
+
 ### Pose Analysis Metrics
 
 | Metric | Description |
@@ -373,6 +379,8 @@ Coaching is a deterministic local rule engine (`coachRules.ts`): the same shot a
 ## 12. Session History
 
 Every completed video analysis is saved automatically — analysis data **and the source video** — in your browser's IndexedDB storage. Nothing is uploaded to a server.
+
+![Session History with saved sessions](docs/validation-assets/video-suvichaya-history.jpg)
 
 ### Viewing History
 

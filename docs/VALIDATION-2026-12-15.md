@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-15 · **Build:** `swingsight-web` 0.1.0 (post fix-program working tree)
 **Twin document:** [USER_MANUAL.md](../USER_MANUAL.md) (user-facing behaviour described there; this file is the technical evidence record)
+**DOCX twins (with embedded screenshots):** `docs/SwingSight-Web_Validation_Report_2026-12-15.docx` (this report) and `docs/SwingSight-Web_User_Manual.docx` — regenerate with `python3 scripts/build-docx-docs.py`. Screenshots in this revision were re-captured after the SwingSight rebrand (header/title), with identical validation results.
 
 ## What was tested
 

@@ -41,7 +41,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Golf Swing Analyzer Server running on http://localhost:${PORT}`);
+    console.log(`SwingSight Web server running on http://localhost:${PORT}`);
   });
 }
 
