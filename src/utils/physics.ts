@@ -6,9 +6,14 @@ export interface FlightInputParams {
   attackAngle: number; // deg
   swingPath: number; // deg (- out-to-in, + in-to-out)
   faceAngle: number; // deg (- closed, + open)
-  windSpeedMph?: number;
+  windSpeedMph?: number; // mph
+  /**
+   * Compass direction the wind blows FROM, degrees clockwise from straight
+   * headwind for a shot aimed downrange (+z): 0 = headwind, 90 = wind from
+   * the right (pushes the ball left), 180 = tailwind, 270 = from the left.
+   */
   windDirectionDeg?: number;
-  tempF?: number;
+  tempF?: number; // air temperature °F (sea-level density model); 59°F = reference
   shotName?: string;
   tempoRatio?: number; // backswing:downswing (e.g. 3.0)
   biomechanics?: Partial<BiomechanicsTelemetry>;
@@ -16,6 +21,15 @@ export interface FlightInputParams {
 
 /**
  * Aerodynamic 3D Ball Flight Simulation Engine
+ *
+ * Calibration (sea level, 59°F, no wind, square face/path, each club at its
+ * reference speed/attack angle) targets launch-monitor reference ranges —
+ * carry, launch, spin, apex and hang time per club are pinned by golden
+ * tests in `__tests__/physics.test.ts` ("launch-monitor reference" suite).
+ * The model is an empirically calibrated approximation, not a TrackMan
+ * replacement: drag includes a spin-dependent term, lift uses a bounded
+ * power law in the spin ratio, and launch/spin are anchored to each club's
+ * reference delivery so default inputs reproduce reference numbers exactly.
  */
 export function calculateShotFlight(params: FlightInputParams): ShotTelemetry {
   const { club, clubheadSpeed, attackAngle, swingPath, faceAngle } = params;
@@ -30,24 +44,44 @@ export function calculateShotFlight(params: FlightInputParams): ShotTelemetry {
   // 2. Ball Speed (mph)
   const ballSpeed = parseFloat((clubheadSpeed * smashFactor).toFixed(1));
 
-  // 3. Dynamic Loft & Launch Angle (degrees)
-  // 80% face angle / dynamic loft influence + 20% attack angle
-  const dynamicLoft = Math.max(
-    5.0,
-    club.defaultLoft + attackAngle * 0.35 - (club.category === 'iron' ? 2.5 : 0.5)
+  // 3. Dynamic Loft & Launch Angle (degrees) — calibrated empirical model.
+  // Reference launch (at the club's default attack angle) is a category
+  // linear function of loft fitted to launch-monitor reference averages:
+  //   wood: 6.9 + 0.36·loft, iron/hybrid: 6.55 + 0.35·loft, wedge: 4.0 + 0.40·loft
+  // Launch responds to attack-angle changes at 0.55° per degree.
+  const aoaDelta = attackAngle - club.defaultAttackAngle;
+  const launchBase =
+    club.category === 'wood'
+      ? 6.9 + 0.36 * club.defaultLoft
+      : club.category === 'wedge'
+        ? 4.0 + 0.4 * club.defaultLoft
+        : 6.55 + 0.35 * club.defaultLoft;
+  const launchAngle = Math.max(
+    4.0,
+    Math.min(48.0, parseFloat((launchBase + 0.55 * aoaDelta).toFixed(1))),
   );
-  
-  let launchAngle = dynamicLoft * 0.75 + attackAngle * 0.25;
-  launchAngle = Math.max(4.0, Math.min(52.0, parseFloat(launchAngle.toFixed(1))));
+
+  // Dynamic loft: shaft lean reduces it for irons/wedges (forward lean at
+  // impact); a driver hit upward adds loft. Tracks attack angle at 0.65.
+  const leanOffset =
+    club.category === 'wood' ? (club.defaultLoft <= 11 ? -2.0 : 0) : club.category === 'wedge' ? 7.0 : 4.0;
+  const dynamicLoft = Math.max(5.0, club.defaultLoft + 0.65 * aoaDelta - leanOffset);
 
   // 4. Launch Direction (Azimuth degrees): 85% face angle + 15% swing path (D-Plane rule)
   const launchDirection = parseFloat((0.85 * faceAngle + 0.15 * swingPath).toFixed(1));
 
   // 5. Spin Rates (Backspin & Sidespin in RPM)
-  // Backspin increases with dynamic loft and negative attack angle
-  let backspin = club.defaultSpin + (club.defaultAttackAngle - attackAngle) * 220 + (dynamicLoft - club.defaultLoft) * 75;
-  // Speed scaling
-  backspin = backspin * (clubheadSpeed / club.defaultSpeed);
+  // Backspin is anchored to the club's reference spin: it scales with ball
+  // speed relative to the reference delivery and with spin loft
+  // (dynamic loft − attack angle) relative to the reference spin loft.
+  const spinLoft = Math.max(5.0, dynamicLoft - attackAngle);
+  const refSpinLoft = Math.max(5.0, club.defaultLoft - leanOffset - club.defaultAttackAngle);
+  const refBallSpeed = club.defaultSpeed * club.defaultSmashFactor;
+  // Exponent 1.0: for low-loft clubs (driver) attack angle alone swings
+  // spin loft by ±30%, which must produce the large real-world spin change
+  // between a downward "stinger" strike and an upward optimized strike.
+  let backspin =
+    club.defaultSpin * (ballSpeed / refBallSpeed) * Math.pow(spinLoft / refSpinLoft, 1.0);
   backspin = Math.max(1200, Math.min(13000, Math.round(backspin)));
 
   // Sidespin: D-plane tilt caused by Face-to-Path divergence
@@ -96,45 +130,63 @@ export function calculateShotFlight(params: FlightInputParams): ShotTelemetry {
   const ballMass_lbs = 0.1012; // 45.93g
   const ballRadius_ft = 0.069; // 1.68 inches diameter
   const ballArea_sqft = Math.PI * ballRadius_ft * ballRadius_ft;
-  // Air density in SLUGS/ft³ (mass density) at sea level 59°F.
-  // 0.0765 lbm/ft³ divided by gravity → 0.002378 slugs/ft³.
-  // Using the weight density directly (0.0765) would inflate forces 32×,
-  // causing the ball to decelerate almost instantly (~15yd carry).
-  const airDensity = 0.0765 / g; // slugs/ft³
+  // Air density in SLUGS/ft³ (mass density) at sea level. Reference 59°F:
+  // 0.0765 lbm/ft³ divided by gravity → 0.002378 slugs/ft³. Using the weight
+  // density directly (0.0765) would inflate forces 32×, causing the ball to
+  // decelerate almost instantly (~15yd carry). Temperature scales density
+  // inversely with absolute temperature (sea-level pressure assumed).
+  const tempF = params.tempF ?? 59;
+  const airDensity = (0.0765 / g) * (518.67 / (tempF + 459.67)); // slugs/ft³
+
+  // Wind velocity vector (ft/s) in (lateral x, vertical y, downrange z).
+  // windDirectionDeg is the compass FROM direction relative to a downrange
+  // heading: 0° = headwind, 90° = from the right, 180° = tailwind.
+  const windSpeedFtS = (params.windSpeedMph ?? 0) * FT_PER_SEC_PER_MPH;
+  const windFromRad = ((params.windDirectionDeg ?? 0) * Math.PI) / 180;
+  const windX = -windSpeedFtS * Math.sin(windFromRad); // blowing toward -x when from the right
+  const windZ = -windSpeedFtS * Math.cos(windFromRad); // blowing toward -z (headwind) at 0°
 
   while (!hitGround && t < 12.0) {
     t += dt;
 
-    const currentV_ft_s = Math.sqrt(vx * vx + vy * vy + vz * vz);
-    const speedMph = currentV_ft_s / FT_PER_SEC_PER_MPH;
+    // Air-relative velocity drives all aerodynamic forces. With no wind this
+    // is identical to the ball velocity (the calibrated reference case).
+    const rvx = vx - windX;
+    const rvy = vy;
+    const rvz = vz - windZ;
+    const currentV_ft_s = Math.sqrt(rvx * rvx + rvy * rvy + rvz * rvz);
+    if (currentV_ft_s < 1e-6) break;
+    const speedMph = Math.sqrt(vx * vx + vy * vy + vz * vz) / FT_PER_SEC_PER_MPH;
 
-    // Drag coefficient Cd (dimpled ball transition regime)
+    // Spin ratio S = ωr/v (dimensionless), used for both lift and spin-drag.
+    const spinFactor = (currentBackspin * 2 * Math.PI * ballRadius_ft) / (60 * currentV_ft_s);
+
+    // Drag coefficient Cd (dimpled ball transition regime), calibrated:
+    // base curve ×1.15 plus a spin-dependent increment (spinning balls drag
+    // more — this is what brings high-spin irons/wedges onto reference
+    // carry distances without shortening the low-spin driver).
     const reynolds = (currentV_ft_s * 2 * ballRadius_ft) / 0.000157;
-    let cd = 0.22 + 0.12 / (1 + Math.exp((reynolds - 80000) / 25000));
-    cd = Math.min(0.45, Math.max(0.20, cd));
+    let cd = (0.22 + 0.12 / (1 + Math.exp((reynolds - 80000) / 25000))) * 1.15 + 0.15 * spinFactor;
+    cd = Math.min(0.55, Math.max(0.23, cd));
 
     const dragForce = 0.5 * airDensity * ballArea_sqft * cd * currentV_ft_s * currentV_ft_s;
     const dragDecel = (dragForce * g) / (ballMass_lbs * currentV_ft_s);
 
-    // Lift coefficient Cl from backspin (Magnus effect)
-    // Boost factor (0.42) calibrates the simplified spin model toward real
-    // Trackman carry distances for a 114mph driver (~277yd) without
-    // over-lofting short-iron apex heights.
-    const spinFactor = (currentBackspin * 2 * Math.PI * ballRadius_ft) / (60 * currentV_ft_s);
-    const cl = Math.min(0.40, Math.max(0.05, 0.42 * Math.pow(spinFactor, 0.4)));
+    // Lift coefficient Cl from backspin (Magnus effect), calibrated boost.
+    const cl = Math.min(0.40, Math.max(0.05, 0.46 * Math.pow(spinFactor, 0.4)));
     const liftForce = 0.5 * airDensity * ballArea_sqft * cl * currentV_ft_s * currentV_ft_s;
     const liftAccel = (liftForce * g) / ballMass_lbs;
 
     // Lateral Magnus Force from sidespin (Draw / Fade curvature)
     const sideSpinFactor = (currentSidespin * 2 * Math.PI * ballRadius_ft) / (60 * currentV_ft_s);
-    const cs = 0.24 * Math.max(-0.45, Math.min(0.45, Math.sign(sideSpinFactor) * Math.pow(Math.abs(sideSpinFactor), 0.45)));
+    const cs = 0.09 * Math.max(-0.45, Math.min(0.45, Math.sign(sideSpinFactor) * Math.pow(Math.abs(sideSpinFactor), 0.45)));
     const sideForce = 0.5 * airDensity * ballArea_sqft * cs * currentV_ft_s * currentV_ft_s;
     const sideAccel = (sideForce * g) / ballMass_lbs;
 
-    // Accelerations
-    const ax = -dragDecel * vx + sideAccel * (vz / currentV_ft_s);
-    const ay = -g - dragDecel * vy + liftAccel * (vz / currentV_ft_s);
-    const az = -dragDecel * vz;
+    // Accelerations (drag acts along the air-relative velocity)
+    const ax = -dragDecel * rvx + sideAccel * (rvz / currentV_ft_s);
+    const ay = -g - dragDecel * rvy + liftAccel * (rvz / currentV_ft_s);
+    const az = -dragDecel * rvz;
 
     // Update velocities
     vx += ax * dt;

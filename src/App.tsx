@@ -1,20 +1,31 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { GOLF_CLUBS, SHOT_PRESETS, TRACER_THEMES } from './data/golfClubs';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { GOLF_CLUBS, TRACER_THEMES } from './data/golfClubs';
 import { ShotTelemetry, ClubSpec, ShotPreset, TracerThemeConfig } from './types/golf';
 import type { SwingAnalysisResult } from './types/swingAnalysis';
 import { calculateShotFlight } from './utils/physics';
 import { validateVideoFile } from './utils/uploadValidation';
 
 // Components
-import { Fairway3DTracer } from './components/tracer/Fairway3DTracer';
+// Three.js tracer is lazy-loaded: it is the largest dependency and only the
+// 3D/multi-angle views need it, so first paint shouldn't pay for it.
+const Fairway3DTracer = lazy(() =>
+  import('./components/tracer/Fairway3DTracer').then((m) => ({ default: m.Fairway3DTracer })),
+);
+const Fairway3DFallback = (
+  <div className="w-full h-[420px] flex items-center justify-center bg-slate-950/80 rounded-xl border border-slate-800 text-xs font-mono text-slate-400">
+    Loading 3D tracer…
+  </div>
+);
 import { ElevationProfile2D } from './components/tracer/ElevationProfile2D';
 import { TopDownFlightMap } from './components/tracer/TopDownFlightMap';
 import { PlaybackControls } from './components/tracer/PlaybackControls';
 import { TelemetryDashboard } from './components/telemetry/TelemetryDashboard';
 import { BiomechanicsKinematics } from './components/biomechanics/BiomechanicsKinematics';
-import { WebcamSwingRecorder } from './components/recorder/WebcamSwingRecorder';
+import { WebcamSwingRecorder, type RestoredSession } from './components/recorder/WebcamSwingRecorder';
+import { loadSwingVideo } from './utils/swingSessionStore';
+import type { PersistedSwingSession } from './types/swingAnalysis';
 import { DispersionClubMatrix } from './components/dispersion/DispersionClubMatrix';
-import { GeminiAiCoach } from './components/ai/GeminiAiCoach';
+import { LocalCoach } from './components/coach/LocalCoach';
 import { SessionHistoryPanel } from './components/session/SessionHistoryPanel';
 import { History } from 'lucide-react';
 
@@ -24,18 +35,19 @@ import {
   Compass,
   Layers,
   Sparkles,
-  Target,
   Tv,
   Camera,
-  Maximize2,
-  Minimize2,
   Wind,
   Thermometer,
   Zap,
-  Play,
-  RotateCcw,
   Upload,
 } from 'lucide-react';
+
+/** Compass point label for a FROM-direction in degrees (0=N, 90=E, …). */
+function compassPoint(deg: number): string {
+  const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  return points[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+}
 
 export default function App() {
   // Current Club & Physics Delivery Settings
@@ -66,8 +78,10 @@ export default function App() {
 
   // Comparison Shot (for dual overlay)
   const [comparisonShot, setComparisonShot] = useState<ShotTelemetry | null>(null);
-  const [comparisonTheme, setComparisonTheme] = useState<TracerThemeConfig>(TRACER_THEMES[4]); // Tour Violet/Pink
+  const [comparisonTheme] = useState<TracerThemeConfig>(TRACER_THEMES[4]); // Tour Violet/Pink (fixed comparison color)
   const [latestSwingAnalysis, setLatestSwingAnalysis] = useState<SwingAnalysisResult | null>(null);
+  /** Persisted session reopened from Session History (with its stored video). */
+  const [restoredSession, setRestoredSession] = useState<RestoredSession | null>(null);
 
   // External swing-video upload — driven by the main-page header Upload button.
   const [externalUpload, setExternalUpload] = useState<{ id: number; file: File } | null>(null);
@@ -146,6 +160,16 @@ export default function App() {
     tempF,
     shotHistory.length,
   ]);
+
+  // Reopen a persisted session: load its stored video (if any) and hand the
+  // whole session to the recorder so skeleton playback works on reopen.
+  const handleReopenSession = useCallback(async (session: PersistedSwingSession) => {
+    setLatestSwingAnalysis(session.analysis);
+    const videoBlob = await loadSwingVideo(session.id).catch(() => null);
+    setRestoredSession({ session, videoBlob });
+    setActiveMainTab('webcam');
+    setActiveSubTab('biomechanics');
+  }, []);
 
   // When pose analysis completes, fold the measured metrics into the live shot
   // so the telemetry / biomechanics displays reflect what was actually analyzed.
@@ -284,11 +308,11 @@ export default function App() {
         <div className="hidden md:flex items-center gap-3">
           <div className="flex items-center gap-1.5 bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800 text-xs font-mono text-slate-300">
             <Wind className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{windSpeedMph} mph NE</span>
+            <span>{windSpeedMph} mph {compassPoint(windDirectionDeg)}</span>
           </div>
           <div className="flex items-center gap-1.5 bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800 text-xs font-mono text-slate-300">
             <Thermometer className="w-3.5 h-3.5 text-cyan-400" />
-            <span>{tempF}°F (350 ft)</span>
+            <span>{tempF}°F</span>
           </div>
         </div>
 
@@ -351,6 +375,49 @@ export default function App() {
             {uploadError}
           </div>
         )}
+
+        {/* Environment controls — feed the physics integrator on next LAUNCH/preset */}
+        <section id="env-controls" className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-slate-900/40 border border-slate-800 rounded-xl px-4 py-2.5">
+          <label className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+            <Wind className="w-3.5 h-3.5 text-emerald-400" />
+            Wind {windSpeedMph} mph
+            <input
+              id="env-wind-speed"
+              type="range" min={0} max={30} step={1} value={windSpeedMph}
+              onChange={(e) => setWindSpeedMph(Number(e.target.value))}
+              className="w-28 accent-emerald-500"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+            From
+            <select
+              id="env-wind-direction"
+              value={windDirectionDeg}
+              onChange={(e) => setWindDirectionDeg(Number(e.target.value))}
+              className="bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200"
+            >
+              <option value={0}>Headwind (N)</option>
+              <option value={45}>NE</option>
+              <option value={90}>Right (E)</option>
+              <option value={135}>SE</option>
+              <option value={180}>Tailwind (S)</option>
+              <option value={225}>SW</option>
+              <option value={270}>Left (W)</option>
+              <option value={315}>NW</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-[11px] font-mono text-slate-400">
+            <Thermometer className="w-3.5 h-3.5 text-cyan-400" />
+            {tempF}°F
+            <input
+              id="env-temp"
+              type="range" min={40} max={100} step={1} value={tempF}
+              onChange={(e) => setTempF(Number(e.target.value))}
+              className="w-28 accent-cyan-400"
+            />
+          </label>
+          <span className="text-[10px] font-mono text-slate-600">Applies on LAUNCH / preset · sea-level density model</span>
+        </section>
 
         {/* TOP SECTION: Visualizer Stage & Playback Controls */}
         <section className="flex flex-col gap-3">
@@ -434,14 +501,15 @@ export default function App() {
           {/* Dynamic Viewport Container */}
           <div className="w-full">
             {activeMainTab === '3d' && (
+              <Suspense fallback={Fairway3DFallback}>
               <Fairway3DTracer
                 shot={currentShot}
                 theme={selectedTheme}
                 progress={progress}
-                isPlaying={isPlaying}
                 secondaryShot={comparisonShot}
                 secondaryTheme={comparisonTheme}
               />
+              </Suspense>
             )}
 
             {activeMainTab === 'elevation' && (
@@ -469,14 +537,15 @@ export default function App() {
             {activeMainTab === 'split' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-7">
+                  <Suspense fallback={Fairway3DFallback}>
                   <Fairway3DTracer
                     shot={currentShot}
                     theme={selectedTheme}
                     progress={progress}
-                    isPlaying={isPlaying}
                     secondaryShot={comparisonShot}
                     secondaryTheme={comparisonTheme}
                   />
+                  </Suspense>
                 </div>
                 <div className="lg:col-span-5 flex flex-col gap-4">
                   <ElevationProfile2D
@@ -502,6 +571,7 @@ export default function App() {
                 shot={currentShot}
                 theme={selectedTheme}
                 externalUpload={externalUpload}
+                restoredSession={restoredSession}
                 onSynthesizeTracer={handleTriggerNewShot}
                 onAnalysisComplete={handleAnalysisComplete}
               />
@@ -579,7 +649,7 @@ export default function App() {
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                Gemini AI Pro Coach
+                Local Coach
               </button>
               <button
                 id="subtab-history"
@@ -632,20 +702,13 @@ export default function App() {
                   setCurrentShot(shotA);
                   setComparisonShot(shotB);
                 }}
-                onClearHistory={() => setShotHistory([currentShot])}
               />
             )}
 
-            {activeSubTab === 'ai' && <GeminiAiCoach shot={currentShot} poseAnalysis={latestSwingAnalysis} />}
+            {activeSubTab === 'ai' && <LocalCoach shot={currentShot} poseAnalysis={latestSwingAnalysis} />}
 
             {activeSubTab === 'history' && (
-              <SessionHistoryPanel
-                onReopenSession={(analysis) => {
-                  setLatestSwingAnalysis(analysis);
-                  setActiveMainTab('webcam');
-                  setActiveSubTab('biomechanics');
-                }}
-              />
+              <SessionHistoryPanel onReopenSession={handleReopenSession} />
             )}
           </div>
         </section>

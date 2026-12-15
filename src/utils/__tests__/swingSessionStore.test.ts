@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { saveSwingSession, loadSwingSessions, deleteSwingSession } from '../swingSessionStore';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { saveSwingSession, loadSwingSessions, deleteSwingSession, loadSwingVideo } from '../swingSessionStore';
 import type { PersistedSwingSession } from '../../types/swingAnalysis';
 
 /* ─────────────────────────────────────────────────────────────
@@ -24,8 +24,19 @@ class MockObjectStore {
     this.data = data;
     this.keyPath = keyPath;
   }
-  put(value: PersistedSwingSession) {
+  put(value: { id: string }) {
     this.data.set(String(value.id), value);
+    queueMicrotask(() => this.tx?.oncomplete?.());
+    return this.#done();
+  }
+  get(id: string) {
+    const req = new MockRequest();
+    req.result = this.data.get(String(id));
+    queueMicrotask(() => req.onsuccess?.(null));
+    return req;
+  }
+  clear() {
+    this.data.clear();
     queueMicrotask(() => this.tx?.oncomplete?.());
     return this.#done();
   }
@@ -65,13 +76,18 @@ class MockTransaction {
 }
 
 const dbData = new Map<string, unknown>();
+const videoData = new Map<string, unknown>();
 
 // Rebuild a minimal IDBDatabase-like object
 function makeDatabase() {
   const store = new MockObjectStore(dbData, 'id');
-  const tx = new MockTransaction({ 'swing-sessions': store }, ['swing-sessions']);
+  const videoStore = new MockObjectStore(videoData, 'id');
+  const tx = new MockTransaction(
+    { 'swing-sessions': store, 'swing-videos': videoStore },
+    ['swing-sessions', 'swing-videos'],
+  );
   const db = {
-    objectStoreNames: { contains: (name: string) => true },
+    objectStoreNames: { contains: () => true },
     createObjectStore: () => store,
     transaction: () => tx,
     close: () => {},
@@ -130,6 +146,7 @@ function makeSession(id: string): PersistedSwingSession {
 describe('swingSessionStore', () => {
   beforeEach(() => {
     dbData.clear();
+    videoData.clear();
   });
 
   it('saves and loads a session', async () => {
@@ -168,11 +185,32 @@ describe('swingSessionStore', () => {
     expect(await loadSwingSessions()).toHaveLength(1);
   });
 
+  it('stores and loads the source video blob alongside the session', async () => {
+    const blob = new Blob(['fake-video'], { type: 'video/mp4' });
+    await saveSwingSession(makeSession('with-video'), blob);
+    const loaded = await loadSwingVideo('with-video');
+    expect(loaded).toBe(blob);
+  });
+
+  it('returns null video for sessions saved without a blob (legacy v1)', async () => {
+    await saveSwingSession(makeSession('legacy'));
+    expect(await loadSwingVideo('legacy')).toBeNull();
+    expect(await loadSwingVideo('never-existed')).toBeNull();
+  });
+
+  it('deleteSwingSession also removes the stored video', async () => {
+    const blob = new Blob(['fake-video'], { type: 'video/mp4' });
+    await saveSwingSession(makeSession('to-delete'), blob);
+    expect(await loadSwingVideo('to-delete')).toBe(blob);
+    await deleteSwingSession('to-delete');
+    expect(await loadSwingVideo('to-delete')).toBeNull();
+  });
+
   it('no-ops gracefully when IndexedDB is unavailable', async () => {
     // Simulate a browser/context without IndexedDB support.
     const original = (globalThis as Record<string, unknown>).indexedDB;
-    delete globalThis.indexedDB;
-    delete window.indexedDB;
+    Reflect.deleteProperty(globalThis, 'indexedDB');
+    Reflect.deleteProperty(window, 'indexedDB');
 
     await expect(saveSwingSession(makeSession('noop'))).resolves.toBeUndefined();
     expect(await loadSwingSessions()).toEqual([]);

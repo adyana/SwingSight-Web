@@ -4,7 +4,7 @@
 
 **Professional 3D Golf Swing Analyzer & Shot Tracer**
 
-*Real-time aerodynamic ball flight simulation · Biomechanics telemetry · AI-powered coaching*
+*Real-time aerodynamic ball flight simulation · Biomechanics telemetry · Local rule-based coaching*
 
 [![Version](https://img.shields.io/badge/version-1.0.0-emerald?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-slate?style=flat-square)]()
@@ -28,10 +28,10 @@ Designed for PGA instructors, golf simulators, and serious players who want acti
 | 🧮 **Physics Engine** | Aerodynamic 3D flight simulation with Magnus effect, dimpled-ball drag model, spin decay, and ground roll |
 | 🏋️ **Biomechanics Dashboard** | Address spine angle, shoulder/hip turn, shaft lean, weight transfer, wrist hinge, and tempo ratio |
 | 🎥 **Webcam Swing Recorder** | Record or upload swing video, MediaPipe pose detection, skeleton overlay, phase timeline |
-| 🤖 **Gemini AI Coach** | Swing analysis with strengths/leaks/drills, and a caddy advisor with plays-like distance calculation |
+| 🤖 **Local Coach** | Rule-based swing analysis with strengths/leaks/drills, and a caddy advisor with plays-like distance calculation — computed locally, no API key |
 | 📊 **Telemetry Dashboard** | Smash factor, launch angle, backspin/sidespin, apex height, carry vs total, landing angle |
 | 🎯 **Dispersion & Club Matrix** | Per-club average stats, lateral dispersion tracking, shot comparison overlay |
-| 🔊 **Session History** | Persistent session storage with localStorage, timestamped shot log |
+| 🔊 **Session History** | Persistent sessions in IndexedDB (analysis + source video), timestamped shot log, JSON/CSV export |
 | 🎨 **5 Tracer Themes** | Tour Green, Neon Cyan, Championship Gold, Apex Red, Hyper Violet |
 | ⚡ **6 Shot Presets** | PGA Tour Power Bomb, Piercing Draw, Power Fade, Tiger Stinger, 7-Iron Dart, Over-The-Top Fault |
 
@@ -45,9 +45,9 @@ Designed for PGA instructors, golf simulators, and serious players who want acti
 | 3D Rendering | Three.js (r185) |
 | Styling | Tailwind CSS v4 |
 | Animation | Motion (Framer Motion) |
-| AI Backend | Google Gemini API (`@google/genai`) |
+| Coaching | Local rule-based engine (`src/utils/coachRules.ts`) — no network AI |
 | Pose Detection | MediaPipe Tasks Vision |
-| Server | Express.js + Vite |
+| Server | Express static host + `/api/health` (app is otherwise fully client-side) |
 | Testing | Vitest + React Testing Library |
 | Build | Vite 6 + esbuild |
 
@@ -58,7 +58,6 @@ Designed for PGA instructors, golf simulators, and serious players who want acti
 ### Prerequisites
 
 - **Node.js** ≥ 18
-- **Gemini API Key** (for AI features; optional for physics/3D only)
 
 ### 1. Install Dependencies
 
@@ -68,14 +67,7 @@ npm install
 
 ### 2. Configure Environment
 
-Create `.env.local` in the project root:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-PORT=3000
-```
-
-> The `GEMINI_API_KEY` is required for the AI Swing Analysis and Caddy Advisor features. The app works fully without it — AI calls gracefully fall back to a local PGA-calibrated engine.
+No API keys are required. Coaching is rule-based and runs locally in the browser. Optionally set `PORT` (default 3000) via `.env.local` (see `.env.example`).
 
 ### 3. Start Development Server
 
@@ -121,12 +113,12 @@ SwingSight-Web/
 │   │   ├── golf.ts                  # ShotTelemetry, ClubSpec, TracerThemeConfig
 │   │   └── swingAnalysis.ts         # Pose detection & swing phase types
 │   ├── data/
-│   │   └── golfClubs.ts             # 15 clubs, 5 themes, 6 shot presets
+│   │   └── golfClubs.ts             # 13 clubs, 5 themes, 6 shot presets
 │   ├── components/
 │   │   ├── tracer/                  # 3D tracer, 2D elevation, top-down, playback
 │   │   ├── biomechanics/            # Kinematics, phase timeline, confidence labels
 │   │   ├── telemetry/               # Telemetry dashboard with launch data
-│   │   ├── ai/                      # Gemini AI coach & caddy advisor
+│   │   ├── coach/                   # Local rule-based coach & caddy (coachRules.ts)
 │   │   ├── recorder/                # Webcam recorder, skeleton overlay
 │   │   ├── dispersion/              # Club matrix & dispersion chart
 │   │   └── session/                 # Session history panel
@@ -135,10 +127,10 @@ SwingSight-Web/
 │   ├── utils/
 │   │   ├── physics.ts               # Aerodynamic ball flight simulation
 │   │   ├── poseAnalysisUtils.ts     # Pose frame processing & phase detection
-│   │   ├── swingSessionStore.ts     # localStorage persistence
+│   │   ├── swingSessionStore.ts     # IndexedDB persistence (sessions + videos)
 │   │   └── uploadValidation.ts      # Video file validation
 │   └── __tests__/                   # Integration tests
-├── server.ts                        # Express server with Gemini API proxy
+├── server.ts                        # Express static host + /api/health only
 ├── package.json
 ├── tsconfig.json
 └── vite.config.ts
@@ -157,6 +149,8 @@ The ball flight simulation uses **numerical integration** (Euler method) with:
 - **Lateral Magnus force** — Sidespin-driven draw/fade curvature using the D-Plane model
 - **Spin decay** — Exponential decay of backspin and sidespin over flight time
 - **Ground roll** — Club-category-dependent rollout multiplier (driver ~14%, wedge ~1.5%)
+- **Calibration** — Launch/spin anchored per club to launch-monitor reference ranges at reference speed (sea level, 59°F, no wind); golden ranges pinned in `physics.test.ts`. Wind (speed + FROM direction) and temperature (air density) are applied in the integrator.
+- **Spin-drag coupling** — Drag coefficient includes a spin-ratio term, bringing high-spin irons/wedges onto reference carry distances without shortening the driver
 
 ### 3D Rendering (`Fairway3DTracer.tsx`)
 
@@ -165,17 +159,16 @@ The ball flight simulation uses **numerical integration** (Euler method) with:
 - **Camera system**: 5 presets (Broadcast, Tee Box, Side Elevation, Green Look-back, Top-Down) + mouse drag orbit
 - **Secondary comparison**: Overlay a second shot's trajectory in a different theme color
 
-### AI Integration
+### Coaching (local, rule-based)
 
-- **Gemini API** — Server-side proxy in `server.ts` with request validation, structured JSON output parsing, and graceful local fallback
-- **Local PGA Coach** — Comprehensive fallback engine with pose-enhanced analysis, strengths/leaks classification, and drill recommendations
-- **Caddy Advisor** — Wind/elevation/temperature-adjusted plays-like distance with club selection and aim offset
+- **Local Coach** (`src/utils/coachRules.ts`) — deterministic rule engine producing strengths/leaks/drills from telemetry, pose-enhanced when a video analysis is available. No network calls, no API keys.
+- **Caddy Advisor** — Wind/elevation plays-like distance with club selection and aim offset, computed by the same local rules.
 
 ---
 
 ## Testing
 
-The project includes **144 unit tests** across 9 test files:
+The project includes **179 unit tests** across 11 test files (strict typecheck via `npm run lint`; CI runs lint + tests + build + audit):
 
 ```bash
 npm run test
@@ -183,15 +176,17 @@ npm run test
 
 | Test Suite | Tests | Coverage |
 |------------|-------|----------|
-| Physics Engine | 15 | Ball flight, distances, spin, hangTime safety, lateral deviation |
+| Physics Engine | 34 | Ball flight, launch-monitor golden ranges per club, wind/temperature effects, spin, hangTime safety |
 | Upload Validation | 18 | File type, size, MIME validation |
-| Pose Analysis | 31 | Phase detection, metrics calculation, edge cases |
-| Server API | 12 | Health check, AI endpoints, fallbacks, validation |
-| Session Store | 5 | localStorage CRUD operations |
+| Pose Analysis | 39 | Phase detection, metrics calculation (spine-from-vertical, P1 frame), edge cases |
+| Server API | 3 | Health check, JSON 404 for removed AI endpoints |
+| Session Store | 8 | IndexedDB CRUD incl. stored video blobs |
 | Skeleton Overlay | 15 | Canvas rendering, pose data display |
 | Phase Timeline | 19 | Timeline rendering, navigation, progress |
 | Confidence Labels | 10 | Metric display, quality indicators |
 | Session History | 19 | Shot listing, deletion, empty states |
+| Local Coach Rules | 10 | Rule-based analysis, pose-enhanced leaks, caddy plays-like |
+| Session Export | 4 | JSON round-trip, CSV escaping, null metrics |
 
 ---
 
@@ -199,9 +194,9 @@ npm run test
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/health` | Health check |
-| `POST` | `/api/ai/analyze-swing` | Gemini-powered swing analysis with fallback |
-| `POST` | `/api/ai/caddy-recommend` | Gemini-powered caddy recommendation with fallback |
+| `GET` | `/api/health` | Health check (service info) |
+
+All analysis/coaching is client-side; there are no AI backend endpoints.
 
 ---
 

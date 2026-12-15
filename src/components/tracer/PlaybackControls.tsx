@@ -1,7 +1,7 @@
 import React from 'react';
-import { Play, Pause, RotateCcw, FastForward, Repeat } from 'lucide-react';
+import { Play, Pause, RotateCcw, Repeat } from 'lucide-react';
 import { TRACER_THEMES } from '../../data/golfClubs';
-import { TracerColorTheme, TracerThemeConfig, ShotTelemetry } from '../../types/golf';
+import { TracerThemeConfig, ShotTelemetry } from '../../types/golf';
 
 interface PlaybackControlsProps {
   shot: ShotTelemetry;

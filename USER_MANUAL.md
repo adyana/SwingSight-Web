@@ -15,7 +15,7 @@
 7. [Telemetry Dashboard](#7-telemetry-dashboard)
 8. [Swing Biomechanics](#8-swing-biomechanics)
 9. [Dispersion & Club Matrix](#9-dispersion--club-matrix)
-10. [Gemini AI Pro Coach](#10-gemini-ai-pro-coach)
+10. [Local Coach](#10-local-coach)
 11. [Webcam Swing Recorder](#11-webcam-swing-recorder)
 12. [Session History](#12-session-history)
 13. [Troubleshooting](#13-troubleshooting)
@@ -64,7 +64,7 @@ The app is organized into three vertical sections:
 - **Telemetry & Aerodynamics**: Launch data and flight metrics
 - **Swing Biomechanics**: Body movement analysis and tempo
 - **Dispersion & Matrix**: Club-by-club statistics and shot comparison
-- **Gemini AI Pro Coach**: AI analysis and caddy advisor
+- **Local Coach**: rule-based swing analysis and caddy advisor (runs locally, no API key)
 - **Session History**: All shots in the current session
 
 ---
@@ -73,7 +73,7 @@ The app is organized into three vertical sections:
 
 ### Club Selection
 
-Choose from **15 clubs** organized by category:
+Choose from **13 clubs** organized by category:
 
 | Category | Clubs |
 |----------|-------|
@@ -96,9 +96,11 @@ Selecting a club automatically sets the default clubhead speed, attack angle, an
 
 | Parameter | Range | Description |
 |-----------|-------|-------------|
-| **Wind Speed** | 0–40 mph | Headwind/tailwind/crosswind component |
-| **Wind Direction** | 0–360° | Compass bearing of the wind |
-| **Temperature** | 30–110°F | Affects air density and ball flight |
+| **Wind Speed** | 0–30 mph | Applied in the flight simulator (set in the environment bar above the stage) |
+| **Wind Direction** | N–NW (8-point) | Compass direction the wind blows **from** (e.g. NE = headwind/crosswind from the right-front) |
+| **Temperature** | 40–100°F | Air density (sea-level model) — hotter air carries further |
+
+Environment settings apply the next time you press **LAUNCH** or pick a preset.
 
 ### Tracer Theme
 
@@ -287,40 +289,39 @@ When no shots exist for a club, tour-calibrated default values are shown.
 
 ---
 
-## 10. Gemini AI Pro Coach
+## 10. Local Coach
 
 ### Swing Analysis Mode
 
-Click **"Analyze Swing"** to get AI-powered feedback:
+Click **"Analyze Swing"** (button label: *ANALYZE SHOT DELIVERY*) to get local, rule-based feedback — computed instantly in your browser from the shot telemetry. No account, API key, or network connection is needed, and no data leaves your device.
 
 **Output includes:**
-- **Shot Shape Classification**: AI-read of the shot pattern
-- **Strengths**: What the swing does well (launch, contact, angle)
-- **Biomechanics Feedback**: Body movement observations
-- **Areas for Improvement (Leaks)**: What needs work
-- **Practice Drills**: Specific exercises with step-by-step instructions
-- **PGA Tour Comparison**: How the metrics compare to tour averages
+- **Shot Shape Classification**: based on launch, spin, and delivery angles
+- **Strengths**: what the swing does well (launch, contact, angle)
+- **Biomechanics Feedback**: body movement observations (pose-enhanced when a video analysis exists)
+- **Areas for Improvement (Leaks)**: what needs work
+- **Practice Drills**: specific exercises with step-by-step instructions
+- **PGA Tour Comparison**: how the metrics compare to tour averages
 
 ### Caddy Advisor Mode
 
-Switch to the **Caddy** tab for course management:
+Switch to the **Caddy & Wind** tab for course management:
 
 1. Set your **target distance** (yards)
-2. Configure **wind speed** and **wind direction** (Headwind/Tailwind/Crosswind)
+2. Configure **wind speed** and **direction** (headwind/tailwind/crosswind)
 3. Set **elevation change** (positive = uphill, negative = downhill)
-4. Set **temperature**
-5. Click **"Calculate Plays-Like"**
+4. Click **"Calculate Plays-Like"**
 
 **Output includes:**
-- **Plays-Like Distance**: Effective distance considering wind/elevation/temp
-- **Recommended Club**: Suggested club for the adjusted distance
-- **Trajectory Style**: Suggested ball flight (e.g., "knockdown punch")
-- **Aim Offset**: Where to aim to account for wind drift
-- **Strategy Note**: Detailed course management advice
+- **Plays-Like Distance**: effective distance considering wind (headwind ≈ +1.2 yd/mph, tailwind ≈ −0.8 yd/mph) and elevation (≈1 yd per 3 ft)
+- **Recommended Club**: suggested club for the adjusted distance
+- **Trajectory Style**: suggested ball flight (e.g., "knockdown punch")
+- **Aim Offset**: where to aim to account for wind drift
+- **Strategy Note**: course-management advice
 
-### Offline Fallback
+### Runs Locally
 
-If the Gemini API is unavailable (no key, network error, or server error), the app automatically falls back to a local PGA-calibrated engine that provides analysis using the same data points. A fallback badge will indicate when the local engine is being used.
+Coaching is a deterministic local rule engine (`coachRules.ts`): the same shot always produces the same analysis, online or offline. There is no server AI and nothing to configure.
 
 ---
 
@@ -337,53 +338,60 @@ If the Gemini API is unavailable (no key, network error, or server error), the a
 
 ### Uploading a Video
 
-1. Click **Upload Video**
-2. Select a video file (MP4, WebM, MOV, or AVI)
-3. Maximum file size: 100 MB
-4. The video will be loaded for analysis
+1. Click **Upload Swing** in the top header (or analyze a webcam recording, below)
+2. Select a video file (**MP4 or WebM**, maximum 100 MB)
+3. Use a clip of **one swing, 2–30 seconds** — trim with the Trim start/end sliders if needed
+4. Videos uploaded from the header are analysed automatically; recordings ask you to press **Analyze swing**
 
 ### Analyzing the Swing
 
-1. After recording or uploading, click **Analyze**
-2. The app uses MediaPipe pose detection to track 33 body landmarks
-3. A skeleton overlay is rendered showing your body positions
-4. The phase timeline shows detected swing phases (Address → Backswing Top → Impact → Follow-Through)
-5. Confidence labels indicate the quality of each metric
+1. After recording or uploading, click **Analyze swing** (header uploads start automatically)
+2. The app uses MediaPipe pose detection to track 33 body landmarks, sampled through the clip
+3. A skeleton overlay is rendered over your video showing body positions per phase
+4. The phase timeline shows detected swing phases (P1 Address → P2 Takeaway → P4 Top → P5 Transition → P7 Impact → P8 Finish) — drag markers to correct them; metrics recalculate, and *Reset to auto* restores the detected phases
+5. Confidence labels indicate the quality of each metric. A metric shown as **—** means it could not be estimated plausibly from that clip (the app suppresses nonsense values rather than guessing)
 
 ### Pose Analysis Metrics
 
 | Metric | Description |
 |--------|-------------|
-| **Quality Score** | Overall confidence (0–100%) based on pose detection confidence |
-| **Center of Shift** | Lateral weight shift proxy (lower = more stable) |
-| **Head Movement** | Head movement proxy (lower = better) |
-| **Spine Angle** | Estimated spine angle from side-view video |
-| **Tempo Ratio** | Measured backswing:downswing timing |
+| **Quality Score** | Overall confidence (0–100%) from pose-detection coverage + landmark confidence (capped when coverage is sparse) |
+| **Center Shift** | Lateral weight-shift proxy at impact (address → impact) |
+| **Head Movement** | Head-movement proxy, address → impact (lower = steadier) |
+| **Spine Angle** | Spine tilt from vertical at address (side view reads most meaningfully — see below) |
+| **Tempo Ratio** | Measured backswing:downswing timing (shown only when the detected phases are plausible) |
 
-> **Tip**: Side-view recordings produce the most accurate pose analysis. Ensure good lighting and a clear background.
+> **Tips for good analysis** (validated on real swing videos, Dec 2026):
+> - **One swing per clip**, trimmed to just that swing — multiple swings confuse phase detection (tempo then shows as — until you correct phases manually).
+> - **Fill the frame**: your full body should occupy at least ~half the frame height. Tiny subjects track intermittently and metrics are suppressed.
+> - **Side view (DTL)** reads spine/tempo best; face-on shoulders/tilt read best from the front. Rear/elevated views under-read spine tilt.
+> - Portrait phone videos analyse from the full frame, but the preview centre-crops — the skeleton overlay is the reliable visual reference.
+> - Analysis takes roughly 40–60 seconds for a 15-second clip on a typical laptop CPU.
 
 ---
 
 ## 12. Session History
 
-All shots taken during the session are automatically saved to localStorage.
+Every completed video analysis is saved automatically — analysis data **and the source video** — in your browser's IndexedDB storage. Nothing is uploaded to a server.
 
 ### Viewing History
 
-Click the **Session History** sub-tab to see a list of all recorded shots:
+Click the **Session History** sub-tab to see saved sessions as cards showing:
 
-- Shot name (e.g., "Driver (Draw) #3")
-- Club, curve type, carry distance, total distance
-- Timestamp
+- File name, source (Upload/Webcam), camera perspective, timestamp
+- Quality badge, tempo and spine estimates, detected phase count
 
-### Managing History
+### Managing Sessions
 
-- **Clear History**: Click the clear button to remove all stored shots (with confirmation dialog)
-- **Select a Shot**: Click any history item to load it as the current shot
+- **Reopen**: restores the session's video, skeleton playback, phases, and metrics into the recorder/biomechanics views
+- **Compare**: select two sessions for a side-by-side metric comparison
+- **JSON** (per card): downloads the full session (pose frames, phases, metrics, quality) as a `.json` file
+- **Export CSV** (panel header): downloads all sessions as a metrics spreadsheet (one row per session)
+- **Delete**: removes the session and its stored video
 
 ### Persistence
 
-Session data persists in your browser's localStorage. Closing and reopening the browser will retain your session until you explicitly clear it.
+Sessions persist in IndexedDB on this device/browser profile. Clearing site data, or deleting a session, removes them permanently — export JSON/CSV if you need a backup. (Accounts/sync are planned; export is the portability story today.)
 
 ---
 
@@ -395,8 +403,8 @@ Session data persists in your browser's localStorage. Closing and reopening the 
 |-------|----------|
 | **3D view is black** | Ensure WebGL is enabled in your browser. Try Chrome or Firefox. |
 | **Camera not working** | Check browser permissions for camera access. Ensure no other app is using the camera. |
-| **AI analysis fails** | Verify your `GEMINI_API_KEY` is set in `.env.local`. The app will use local fallback. |
-| **Pose detection is inaccurate** | Use a side-view recording with good lighting. Ensure full body is visible. |
+| **Coach shows nothing** | The Local Coach needs no key or network — click **ANALYZE SHOT DELIVERY** in the Local Coach tab. |
+| **Pose detection is inaccurate / metrics show —** | Keep your full body large in frame (≥½ frame height), one swing per clip, good lighting, uncluttered background. Manual phase correction is available on the Phase Timeline. See §11 tips. |
 | **Performance is slow** | Close other browser tabs. The 3D renderer uses `high-performance` GPU preference. |
 | **Shot looks unrealistic** | Check that attack angle, swing path, and face angle are within realistic ranges. |
 
@@ -404,16 +412,17 @@ Session data persists in your browser's localStorage. Closing and reopening the 
 
 - WebGL support (for 3D rendering)
 - Camera access (for webcam features)
-- localStorage enabled (for session persistence)
+- IndexedDB enabled (for session/video persistence)
 - Recommended: Chrome 90+ for best MediaPipe performance
 
-### API Errors
+### Pose Quality Messages
 
-If you see "Server error" messages from the AI coach:
-1. Check your internet connection
-2. Verify the Gemini API key is valid
-3. The app will automatically fall back to local analysis
+If you see *"Pose was not found in enough sampled frames…"* the golfer was too small/occluded for reliable tracking: metrics that cannot be estimated plausibly are shown as **—** instead of guesses. Re-shoot closer with your full body in frame. Tempo likewise shows **—** when detected phase timings are implausible (often multi-swing clips in slow motion) — trim to one swing or drag the phase markers to correct them.
+
+### Local-Only Data
+
+There is no account, cloud sync, or server AI in this edition: shots, sessions, and videos stay in your browser (IndexedDB), and coaching runs locally. Use the JSON/CSV export in Session History (§12) for backups.
 
 ---
 
-*SwingSight Web v1.0.0 — Professional Golf Swing Analysis*
+*SwingSight Web — Professional Golf Swing Analysis (local-only edition). Validated against real swing videos Dec 2026 — see `docs/VALIDATION-2026-12-15.md`.*

@@ -61,7 +61,9 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
   const valid = frames.filter((frame) =>
     usable(frame, [LEFT_WRIST, RIGHT_WRIST, LEFT_HIP, RIGHT_HIP]),
   );
-  if (!valid.length) return [];
+  // Too few usable frames to locate six swing events — return no phases
+  // rather than fabricating timings from noise (real-video validation).
+  if (valid.length < 6) return [];
 
   const address = valid[0];
 
@@ -137,9 +139,19 @@ export function calculateMetrics(
     spineAngleEstimate: null, shoulderTiltEstimate: null, centerShiftProxy: null,
     headMovementProxy: null, backswingTimeSec: null, downswingTimeSec: null, tempoRatio: null,
   };
-  if (!frames.length) return empty;
+  // Fewer than 4 detected frames cannot support any estimate — return nulls
+  // instead of single-frame noise (real-video validation).
+  if (frames.length < 4) return empty;
 
-  const addressFrame = frames[0];
+  // Address frame = the detected P1 phase frame when available (frames[0]
+  // may be pre-swing warm-up with a different posture); fall back to first.
+  const p1Phase = phases.find((p) => p.id === 'P1');
+  const addressFrame = p1Phase
+    ? frames.reduce(
+        (best, f) => (Math.abs(f.timeSec - p1Phase.timeSec) < Math.abs(best.timeSec - p1Phase.timeSec) ? f : best),
+        frames[0],
+      )
+    : frames[0];
   const lShoulder = addressFrame.landmarks[LEFT_SHOULDER];
   const rShoulder = addressFrame.landmarks[RIGHT_SHOULDER];
   const lHip = addressFrame.landmarks[LEFT_HIP];
@@ -147,8 +159,25 @@ export function calculateMetrics(
 
   const shoulderMid = midpoint(lShoulder, rShoulder);
   const hipMid = midpoint(lHip, rHip);
-  const spineAngleEstimate = round(degrees(hipMid, shoulderMid), 1);
-  const shoulderTiltEstimate = round(Math.abs((rShoulder.y - lShoulder.y) * 100), 1);
+  // Spine tilt is measured FROM VERTICAL (0° = upright, ~30° = typical
+  // address posture), matching how BiomechanicsTelemetry.addressSpine and
+  // coaching references define it. The raw hip→shoulder image angle is
+  // ~−90° for an upright golfer, so convert: tilt = 90° − |image angle|.
+  const spineTiltDeg = 90 - Math.abs(degrees(hipMid, shoulderMid));
+  // Plausibility gate: address spine tilt from vertical beyond 55° means the
+  // landmarks are almost certainly wrong (no address posture leans that far;
+  // validation saw 79° on a tiny-subject clip). Report null, not nonsense.
+  const spineAngleEstimate =
+    usable(addressFrame, [LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP]) && spineTiltDeg <= 55
+      ? round(Math.max(0, Math.min(90, spineTiltDeg)), 1)
+      : null;
+  // Shoulder tilt is the shoulder line's angle from horizontal, in degrees.
+  const shoulderTiltEstimate = usable(addressFrame, [LEFT_SHOULDER, RIGHT_SHOULDER])
+    ? round(
+        (Math.atan2(Math.abs(rShoulder.y - lShoulder.y), Math.abs(rShoulder.x - lShoulder.x)) * 180) / Math.PI,
+        1,
+      )
+    : null;
 
   const impactPhase = phases.find((p) => p.id === 'P7');
   let centerShiftProxy: number | null = null;
@@ -169,9 +198,30 @@ export function calculateMetrics(
   const backswingTimeSec = p4 && p4.timeSec > addressFrame.timeSec ? round(p4.timeSec - addressFrame.timeSec, 2) : null;
   const downswingTimeSec = p7 && p4 ? round(p7.timeSec - p4.timeSec, 2) : null;
 
+  // Tempo plausibility gate: real golf tempo (including slow-motion footage,
+  // which scales both halves equally) sits roughly between 1.2:1 and 6:1.
+  // Ratios outside that range mean the phase heuristic locked onto the wrong
+  // events (validation saw 0.55, 0.63 and 522.33) — report null instead.
+  const rawTempo =
+    backswingTimeSec && downswingTimeSec ? backswingTimeSec / downswingTimeSec : null;
+  const tempoRatio =
+    rawTempo != null && rawTempo >= 1.2 && rawTempo <= 6.0 ? round(rawTempo, 2) : null;
+
   return {
     spineAngleEstimate, shoulderTiltEstimate, centerShiftProxy, headMovementProxy,
     backswingTimeSec, downswingTimeSec,
-    tempoRatio: backswingTimeSec && downswingTimeSec ? round(backswingTimeSec / downswingTimeSec, 2) : null,
+    tempoRatio,
   };
+}
+
+/**
+ * Overall analysis quality score (0–100) from detection coverage and mean
+ * landmark confidence, capped so sparse detection cannot score "good":
+ * coverage <50% caps at 49, <70% caps at 69.
+ */
+export function computeQualityScore(detectionRate: number, averageConfidence: number): number {
+  let score = Math.round(Math.min(100, detectionRate * 60 + averageConfidence * 40));
+  if (detectionRate < 0.5) score = Math.min(score, 49);
+  else if (detectionRate < 0.7) score = Math.min(score, 69);
+  return score;
 }

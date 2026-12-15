@@ -1,7 +1,7 @@
 import React from 'react';
 import { ShotTelemetry, ClubSpec, ShotPreset } from '../../types/golf';
 import { GOLF_CLUBS, SHOT_PRESETS } from '../../data/golfClubs';
-import { Gauge, Zap, Wind, Sliders, Target, RotateCcw } from 'lucide-react';
+import { Zap, Sliders, Target } from 'lucide-react';
 
 interface TelemetryDashboardProps {
   shot: ShotTelemetry;

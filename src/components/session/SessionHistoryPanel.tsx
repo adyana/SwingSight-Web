@@ -13,16 +13,19 @@ import {
   X,
   Columns2,
   Check,
+  Download,
 } from 'lucide-react';
-import type { PersistedSwingSession, SwingAnalysisResult } from '../../types/swingAnalysis';
+import { sessionToJson, sessionsToCsv, sessionFileName, downloadTextFile } from '../../utils/sessionExport';
+import type { PersistedSwingSession } from '../../types/swingAnalysis';
 import {
   loadSwingSessions,
   deleteSwingSession,
 } from '../../utils/swingSessionStore';
 
 interface SessionHistoryPanelProps {
-  /** Called when user wants to reopen a session — loads the analysis into the main app */
-  onReopenSession: (analysis: SwingAnalysisResult) => void;
+  /** Called when user wants to reopen a session — the full persisted session
+   * (analysis + metadata + stored video reference) is handed to the app. */
+  onReopenSession: (session: PersistedSwingSession) => void;
 }
 
 /** Format a Unix-ms timestamp into a readable date+time string */
@@ -171,7 +174,7 @@ export const SessionHistoryPanel: React.FC<SessionHistoryPanelProps> = ({ onReop
   };
 
   const handleReopen = (session: PersistedSwingSession) => {
-    onReopenSession(session.analysis);
+    onReopenSession(session);
   };
 
   /** Toggle a session in/out of the side-by-side comparison (max 2). */
@@ -224,14 +227,25 @@ export const SessionHistoryPanel: React.FC<SessionHistoryPanelProps> = ({ onReop
             {sessions.length} saved
           </span>
         </div>
-        <button
-          id="btn-refresh-sessions"
-          onClick={fetchSessions}
-          className="flex items-center gap-1 px-2 py-1 text-xs font-mono text-slate-400 hover:text-emerald-400 transition-colors"
-        >
-          <RefreshCw className="w-3 h-3" />
-          Refresh
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            id="btn-export-sessions-csv"
+            onClick={() => downloadTextFile('swingsight-sessions.csv', sessionsToCsv(sessions), 'text/csv')}
+            className="flex items-center gap-1 px-2 py-1 text-xs font-mono text-slate-400 hover:text-emerald-400 transition-colors"
+            title="Download all sessions as a metrics CSV"
+          >
+            <Download className="w-3 h-3" />
+            Export CSV
+          </button>
+          <button
+            id="btn-refresh-sessions"
+            onClick={fetchSessions}
+            className="flex items-center gap-1 px-2 py-1 text-xs font-mono text-slate-400 hover:text-emerald-400 transition-colors"
+          >
+            <RefreshCw className="w-3 h-3" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Error banner */}
@@ -334,6 +348,15 @@ export const SessionHistoryPanel: React.FC<SessionHistoryPanelProps> = ({ onReop
                 >
                   <RotateCcw className="w-3 h-3" />
                   Reopen
+                </button>
+                <button
+                  id={`btn-export-${session.id}`}
+                  onClick={() => downloadTextFile(sessionFileName(session), sessionToJson(session), 'application/json')}
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-mono font-semibold rounded-lg bg-slate-800 border border-slate-700 text-slate-400 hover:text-emerald-400 hover:border-emerald-500/40 transition-all active:scale-95"
+                  title="Download this session as JSON"
+                >
+                  <Download className="w-3 h-3" />
+                  JSON
                 </button>
                 <button
                   id={`btn-delete-${session.id}`}

@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.0] - 2026-12-15
+
+### Web-first fix program (Android frozen; local-only data; local-rules coaching)
+
+Decisions: freeze the Android app and fix Web first; calibrate physics to
+launch-monitor reference ranges per club; replace network AI with a local
+rule-based coach; keep data local (IndexedDB) with JSON/CSV export
+(accounts/sync deferred, export shape is forward-compatible).
+
+### Changed
+
+- **Physics recalibration** (`physics.ts`): category launch model anchored to
+  per-club reference deliveries, spin-loft-anchored backspin, calibrated drag
+  (×1.15 base curve + spin-dependent drag term), lift 0.46·S^0.40, side-force
+  coefficient 0.24→0.09. Golden launch-monitor reference ranges per club are
+  pinned in tests (carry/launch/spin/apex/hang at sea level, 59°F, no wind).
+  Previously irons/wedges over-carried by 25–45 yd.
+- **Wind & temperature now functional**: wind speed + FROM-direction and air
+  temperature (density) feed the integrator; new environment controls in the
+  header area; zero-wind/59°F reproduces the reference case exactly.
+- **Pose metrics corrected**: spine angle is now tilt-from-vertical (was a raw
+  atan2 ≈ −94° for an upright golfer), shoulder tilt is a real angle in
+  degrees, metrics are taken at the P1 phase frame (not `frames[0]`), and
+  phase-reset recalculates metrics.
+- **Sessions store their video** (IndexedDB v2): reopening a session restores
+  video + skeleton playback; legacy sessions without video still restore
+  analysis. Added per-session JSON export and all-sessions CSV export.
+- **Local Coach replaces Gemini**: `coachRules.ts` rule engine (deterministic,
+  pose-enhanced); server `/api/ai/*` endpoints and `@google/genai` removed;
+  server is now static hosting + `/api/health`.
+- **Code splitting**: Three.js tracer is lazy-loaded (no longer in first paint).
+- **MediaPipe pinned**: wasm CDN version locked to the npm dependency (1.0.1).
+- **Type safety**: `strict` + `noUnusedLocals/Parameters` enabled (0 errors),
+  `@types/react(-dom)` added, 47 dead imports/props removed.
+- **Security**: `npm audit` clean (0 vulnerabilities).
+- **CI**: GitHub Actions workflow (install, strict typecheck, tests, build,
+  audit-on-high).
+- **Repo hygiene**: `bun.lock` and tracked `graphify-out/` removed (single
+  lockfile); package renamed `swingsight-web`.
+- **Honesty labelling**: biomechanics mannequin now carries a provenance note
+  distinguishing measured pose values from reference-model values.
+- **Real-video validation fixes** (see `docs/VALIDATION-2026-12-15.md`): uploaded
+  video no longer hidden behind the simulated backdrop; tempo/spine plausibility
+  gates null out garbage metrics (validation saw tempo 522.33 and spine 79°);
+  quality score capped for sparse detection; phases/metrics require minimum
+  usable frames. Harness committed at `scripts/validate-videos.mjs`.
+
+---
+
 ## [1.0.0] - 2026-09-03
 
 ### 🎉 Initial Production Release

@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+graphify-out/
+validation-output/
+validation-videos/

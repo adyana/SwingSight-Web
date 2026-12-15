@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { ShotTelemetry, TracerThemeConfig } from '../../types/golf';
-import { Camera, Eye, Maximize2, Minimize2, Compass, Sparkles, RefreshCw } from 'lucide-react';
+import { Eye, Maximize2, Minimize2 } from 'lucide-react';
 
 export type CameraPreset = 'broadcast' | 'teebox' | 'side' | 'green' | 'top';
 
@@ -9,7 +9,6 @@ interface Fairway3DTracerProps {
   shot: ShotTelemetry;
   theme: TracerThemeConfig;
   progress: number; // 0.0 to 1.0 (playback scrubber)
-  isPlaying: boolean;
   onScrub?: (progress: number) => void;
   secondaryShot?: ShotTelemetry | null;
   secondaryTheme?: TracerThemeConfig | null;
@@ -19,7 +18,6 @@ export const Fairway3DTracer: React.FC<Fairway3DTracerProps> = ({
   shot,
   theme,
   progress,
-  isPlaying,
   secondaryShot,
   secondaryTheme,
 }) => {
@@ -28,7 +26,7 @@ export const Fairway3DTracer: React.FC<Fairway3DTracerProps> = ({
 
   const [cameraMode, setCameraMode] = useState<CameraPreset>('broadcast');
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showWireframe, setShowWireframe] = useState(false);
+  const [showWireframe] = useState(false);
 
   // Three.js internal refs
   const sceneRef = useRef<THREE.Scene | null>(null);

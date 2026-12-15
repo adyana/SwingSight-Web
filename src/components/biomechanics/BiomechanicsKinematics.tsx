@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShotTelemetry } from '../../types/golf';
 import type { SwingAnalysisResult } from '../../types/swingAnalysis';
-import { Activity, Play, Pause, ChevronRight, ChevronLeft, CheckCircle2, ScanEye, Gauge, Timer } from 'lucide-react';
+import { Activity, Play, Pause, CheckCircle2, ScanEye, Gauge, Timer } from 'lucide-react';
 
 interface BiomechanicsKinematicsProps {
   shot: ShotTelemetry;
@@ -618,6 +618,18 @@ export const BiomechanicsKinematics: React.FC<BiomechanicsKinematicsProps> = ({ 
           {renderSkeleton()}
         </div>
       </div>
+
+      {/* Provenance note: the mannequin phases are a reference model. Only
+          values in the pose panel above (when a video was analyzed) are
+          measured from the golfer; per-phase angles/weight below are
+          illustrative model defaults derived from the shot's telemetry. */}
+      <p className="text-[10px] leading-relaxed text-slate-500">
+        Provenance: the phase mannequin above is a <span className="text-slate-300">reference model</span> driven by
+        the current shot telemetry
+        {analysis
+          ? ' — pose-panel values marked * are measured from your video; per-phase angles remain model estimates.'
+          : ' — analyze a swing video above to replace model values with pose-measured estimates.'}
+      </p>
     </div>
   );
 };

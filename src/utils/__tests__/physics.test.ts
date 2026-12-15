@@ -22,14 +22,16 @@ describe('calculateShotFlight', () => {
 
   it('driver carry is realistic (~250-320yds for 114mph Pro)', () => {
     const shot = calculateShotFlight(defaultParams);
-    // A 114mph / 167mph ball-speed driver with 9° launch flies 250-320 yards.
+    // A 114mph / 167mph ball-speed driver with ~11° launch flies 250-320 yards.
     // Regression guard: the prior air-density unit bug truncated flight to ~15yd.
+    // Apex reference for an optimized driver is ~90-110ft (the old <90ft bound
+    // predated the launch-monitor calibration).
     expect(shot.carryDistance).toBeGreaterThan(250);
     expect(shot.carryDistance).toBeLessThan(320);
-    expect(shot.apexHeight).toBeGreaterThan(30);
-    expect(shot.apexHeight).toBeLessThan(90);
-    expect(shot.hangTime).toBeGreaterThan(4);
-    expect(shot.hangTime).toBeLessThan(7);
+    expect(shot.apexHeight).toBeGreaterThan(75);
+    expect(shot.apexHeight).toBeLessThan(115);
+    expect(shot.hangTime).toBeGreaterThan(5.5);
+    expect(shot.hangTime).toBeLessThan(7.5);
   });
 
   it('ball speed is clubhead speed times smash factor', () => {
@@ -57,7 +59,9 @@ describe('calculateShotFlight', () => {
     const up = calculateShotFlight({ ...defaultParams, attackAngle: 4 });
     expect(up.carryDistance).toBeGreaterThan(250);
     expect(up.carryDistance).toBeLessThan(320);
-    expect(down.carryDistance).toBeGreaterThan(250);
+    // Downward strike on driver costs a little carry (higher spin, lower
+    // launch): ~245-249yd at this speed in the calibrated model.
+    expect(down.carryDistance).toBeGreaterThan(240);
     expect(down.carryDistance).toBeLessThan(320);
     expect(Math.abs(up.carryDistance - down.carryDistance)).toBeLessThan(25);
     expect(Math.abs(up.spinRate - down.spinRate)).toBeGreaterThan(400);
@@ -130,10 +134,131 @@ describe('calculateShotFlight', () => {
     const straight = calculateShotFlight({ ...defaultParams, faceAngle: 0, swingPath: 0 });
     const draw = calculateShotFlight({ ...defaultParams, faceAngle: -2, swingPath: 3 });
     const fade = calculateShotFlight({ ...defaultParams, faceAngle: 2, swingPath: -3 });
-    // Draw should have positive lateral deviation (right for right-handed)
-    // Fade should have negative lateral deviation (left for right-handed)
-    // Both should deviate more than straight
+    // Draw curves left (negative lateral), fade curves right (positive);
+    // both should deviate more than the straight reference shot.
+    expect(draw.lateralDeviation).toBeLessThan(straight.lateralDeviation);
+    expect(fade.lateralDeviation).toBeGreaterThan(straight.lateralDeviation);
     expect(Math.abs(draw.lateralDeviation)).toBeGreaterThan(Math.abs(straight.lateralDeviation));
     expect(Math.abs(fade.lateralDeviation)).toBeGreaterThan(Math.abs(straight.lateralDeviation));
+  });
+});
+
+/* ================================================================== */
+/*  Launch-monitor reference calibration (golden ranges)               */
+/*  Sea level, 59°F, no wind, square face/path, club at its reference  */
+/*  speed + attack angle. Ranges are launch-monitor reference         */
+/*  averages with tolerance (carry ±~12yd, launch ±~1.5-2°, spin       */
+/*  ±~10%). If calibration parameters change, update these ranges      */
+/*  deliberately — they are the per-club contract.                      */
+/* ================================================================== */
+
+interface ReferenceRange {
+  shortName: string;
+  launch: [number, number];
+  backspin: [number, number];
+  carry: [number, number];
+  apex: [number, number];
+  hang: [number, number];
+}
+
+const REFERENCE_RANGES: ReferenceRange[] = [
+  { shortName: '1W', launch: [9, 12.5], backspin: [2100, 2850], carry: [229, 253], apex: [73, 105], hang: [5.6, 6.8] },
+  { shortName: '3W', launch: [10.8, 14], backspin: [3000, 3850], carry: [221, 245], apex: [82, 115], hang: [5.9, 7.1] },
+  { shortName: '5W', launch: [11.9, 15], backspin: [3750, 4700], carry: [209, 233], apex: [82, 118], hang: [5.9, 7.2] },
+  { shortName: '4I', launch: [12.8, 15.8], backspin: [4300, 5350], carry: [189, 213], apex: [76, 110], hang: [5.7, 6.9] },
+  { shortName: '5I', launch: [13.8, 16.8], backspin: [4850, 6000], carry: [180, 204], apex: [75, 108], hang: [5.7, 6.9] },
+  { shortName: '6I', launch: [14.8, 17.8], backspin: [5550, 6850], carry: [170, 194], apex: [74, 107], hang: [5.6, 6.8] },
+  { shortName: '7I', launch: [16.3, 19.3], backspin: [6300, 7700], carry: [159, 183], apex: [73, 106], hang: [5.5, 6.7] },
+  { shortName: '8I', launch: [17.6, 20.6], backspin: [7100, 8650], carry: [144, 168], apex: [68, 102], hang: [5.3, 6.5] },
+  { shortName: '9I', launch: [19.1, 22.1], backspin: [8000, 9600], carry: [129, 153], apex: [63, 98], hang: [5.0, 6.2] },
+  { shortName: 'PW', launch: [20, 24], backspin: [8650, 10350], carry: [114, 138], apex: [56, 92], hang: [4.7, 5.9] },
+  { shortName: 'GW', launch: [22, 26], backspin: [9050, 10750], carry: [100, 124], apex: [51, 86], hang: [4.4, 5.5] },
+  { shortName: 'SW', launch: [24.4, 28.4], backspin: [9500, 11350], carry: [84, 108], apex: [44, 78], hang: [4.0, 5.2] },
+  { shortName: 'LW', launch: [26, 30], backspin: [9900, 11700], carry: [69, 93], apex: [36, 70], hang: [3.6, 4.7] },
+];
+
+describe('launch-monitor reference calibration', () => {
+  it.each(REFERENCE_RANGES)('$shortName reference delivery falls in launch-monitor ranges', (ref) => {
+    const club = GOLF_CLUBS.find((c) => c.shortName === ref.shortName);
+    expect(club, `club ${ref.shortName} exists`).toBeDefined();
+    const shot = calculateShotFlight({
+      club: club!,
+      clubheadSpeed: club!.defaultSpeed,
+      attackAngle: club!.defaultAttackAngle,
+      swingPath: 0,
+      faceAngle: 0,
+      windSpeedMph: 0,
+      windDirectionDeg: 0,
+      tempF: 59,
+    });
+    expect(shot.launchAngle).toBeGreaterThanOrEqual(ref.launch[0]);
+    expect(shot.launchAngle).toBeLessThanOrEqual(ref.launch[1]);
+    expect(shot.backspin).toBeGreaterThanOrEqual(ref.backspin[0]);
+    expect(shot.backspin).toBeLessThanOrEqual(ref.backspin[1]);
+    expect(shot.carryDistance).toBeGreaterThanOrEqual(ref.carry[0]);
+    expect(shot.carryDistance).toBeLessThanOrEqual(ref.carry[1]);
+    expect(shot.apexHeight).toBeGreaterThanOrEqual(ref.apex[0]);
+    expect(shot.apexHeight).toBeLessThanOrEqual(ref.apex[1]);
+    expect(shot.hangTime).toBeGreaterThanOrEqual(ref.hang[0]);
+    expect(shot.hangTime).toBeLessThanOrEqual(ref.hang[1]);
+    // Carry must decrease monotonically down the bag at reference speeds.
+  });
+
+  it('carry decreases monotonically from driver to lob wedge at reference speeds', () => {
+    const carries = GOLF_CLUBS.map(
+      (club) =>
+        calculateShotFlight({
+          club,
+          clubheadSpeed: club.defaultSpeed,
+          attackAngle: club.defaultAttackAngle,
+          swingPath: 0,
+          faceAngle: 0,
+          windSpeedMph: 0,
+          windDirectionDeg: 0,
+          tempF: 59,
+        }).carryDistance,
+    );
+    for (let i = 1; i < carries.length; i += 1) {
+      expect(carries[i]).toBeLessThan(carries[i - 1]);
+    }
+  });
+});
+
+describe('wind and temperature effects', () => {
+  const driverRef = {
+    club: GOLF_CLUBS[0],
+    clubheadSpeed: GOLF_CLUBS[0].defaultSpeed,
+    attackAngle: GOLF_CLUBS[0].defaultAttackAngle,
+    swingPath: 0,
+    faceAngle: 0,
+    tempF: 59,
+  };
+
+  it('headwind shortens carry and tailwind extends it', () => {
+    const calm = calculateShotFlight({ ...driverRef, windSpeedMph: 0, windDirectionDeg: 0 });
+    const head = calculateShotFlight({ ...driverRef, windSpeedMph: 10, windDirectionDeg: 0 });
+    const tail = calculateShotFlight({ ...driverRef, windSpeedMph: 10, windDirectionDeg: 180 });
+    expect(head.carryDistance).toBeLessThan(calm.carryDistance - 8);
+    expect(tail.carryDistance).toBeGreaterThan(calm.carryDistance + 5);
+  });
+
+  it('crosswind from the right pushes the ball left (and vice versa)', () => {
+    const fromRight = calculateShotFlight({ ...driverRef, windSpeedMph: 10, windDirectionDeg: 90 });
+    const fromLeft = calculateShotFlight({ ...driverRef, windSpeedMph: 10, windDirectionDeg: 270 });
+    expect(fromRight.lateralDeviation).toBeLessThan(-5);
+    expect(fromLeft.lateralDeviation).toBeGreaterThan(5);
+  });
+
+  it('hotter air (lower density) carries further than colder air', () => {
+    const hot = calculateShotFlight({ ...driverRef, windSpeedMph: 0, tempF: 90 });
+    const cold = calculateShotFlight({ ...driverRef, windSpeedMph: 0, tempF: 40 });
+    expect(hot.carryDistance).toBeGreaterThan(cold.carryDistance + 3);
+  });
+
+  it('zero wind at 59°F reproduces the reference case regardless of direction field', () => {
+    const a = calculateShotFlight({ ...driverRef, windSpeedMph: 0, windDirectionDeg: 0 });
+    const b = calculateShotFlight({ ...driverRef, windSpeedMph: 0, windDirectionDeg: 123 });
+    expect(b.carryDistance).toBeCloseTo(a.carryDistance, 1);
+    expect(b.lateralDeviation).toBeCloseTo(a.lateralDeviation, 1);
   });
 });

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SessionHistoryPanel } from '../SessionHistoryPanel';
@@ -79,13 +78,13 @@ describe('SessionHistoryPanel', () => {
     await waitFor(() => { expect(screen.getByText(/Low \(30%\)/)).toBeTruthy(); });
   });
 
-  it('calls onReopenSession when Reopen is clicked', async () => {
-    const analysis = makeAnalysis();
-    mockLoad.mockResolvedValue([makeSession({ id: 's1', analysis, fileName: 'golf_swing.mp4' })]);
+  it('calls onReopenSession with the full session when Reopen is clicked', async () => {
+    const session = makeSession({ id: 's1', fileName: 'golf_swing.mp4' });
+    mockLoad.mockResolvedValue([session]);
     render(<SessionHistoryPanel {...defaultProps} />);
     await waitFor(() => { expect(screen.getByText('golf_swing.mp4')).toBeTruthy(); });
     fireEvent.click(screen.getByText('Reopen'));
-    expect(defaultProps.onReopenSession).toHaveBeenCalledWith(analysis);
+    expect(defaultProps.onReopenSession).toHaveBeenCalledWith(session);
   });
 
   it('calls deleteSwingSession and removes card on Delete', async () => {

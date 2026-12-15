@@ -114,7 +114,8 @@ export interface ShotPreset {
   tag: string;
 }
 
-export interface AiAnalysisResult {
+/** Coaching analysis produced locally by rule-based engine (coachRules.ts). */
+export interface CoachAnalysisResult {
   summary: string;
   shotShapeClassification: string;
   strengths: string[];
@@ -128,7 +129,8 @@ export interface AiAnalysisResult {
   pgaTourComparison: string;
 }
 
-export interface AiCaddyRecommendation {
+/** Caddy recommendation produced locally by rule-based engine (coachRules.ts). */
+export interface CaddyRecommendation {
   playsLikeDistance: number;
   recommendedClub: string;
   trajectoryStyle: string;

@@ -1,14 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { ShotTelemetry, ClubSpec, ClubMatrixRow, TracerThemeConfig } from '../../types/golf';
-import { GOLF_CLUBS, TRACER_THEMES } from '../../data/golfClubs';
-import { Target, Layers, ArrowRightLeft, TrendingUp, Check, Plus, RefreshCw } from 'lucide-react';
+import { ShotTelemetry, ClubSpec, ClubMatrixRow } from '../../types/golf';
+import { GOLF_CLUBS } from '../../data/golfClubs';
+import { Target, Layers, ArrowRightLeft } from 'lucide-react';
 
 interface DispersionClubMatrixProps {
   currentShot: ShotTelemetry;
   shotHistory: ShotTelemetry[];
   onSelectClub: (club: ClubSpec) => void;
   onSetComparisonShots: (shotA: ShotTelemetry, shotB: ShotTelemetry) => void;
-  onClearHistory: () => void;
 }
 
 export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
@@ -16,7 +15,6 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
   shotHistory,
   onSelectClub,
   onSetComparisonShots,
-  onClearHistory,
 }) => {
   const [activeTab, setActiveTab] = useState<'grid' | 'matrix' | 'comparison'>('grid');
   const [selectedClubFilter, setSelectedClubFilter] = useState<string>('all');

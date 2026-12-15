@@ -145,3 +145,27 @@ Legend: ✅ Done · 🟡 Partial / in progress · ⬜ Not started
 - Exact 3D torso/pelvis rotation
 - Force-plate pressure distribution
 - Medical or injury assessments
+
+---
+
+## Fix program — Web-first (2026-12-15)
+
+Decisions: **Android frozen** (no changes; revisit after Web), **physics
+calibrated to launch-monitor reference ranges per club**, **local-rules-only
+coaching** (Gemini removed), **local-only data** (IndexedDB) with
+**JSON/CSV export** now; accounts/sync deferred (export format is the
+forward-compatible shape).
+
+| # | Work item | Status |
+|---|-----------|--------|
+| F1 | Physics recalibration + per-club golden reference ranges (carry/launch/spin/apex/hang) | ✅ Done — irons/wedges previously over-carried 25–45 yd |
+| F2 | Wind (speed + FROM direction) & temperature (density) in integrator + env controls UI | ✅ Done — zero-wind/59°F = reference case |
+| F3 | Pose math: spine tilt-from-vertical, real shoulder-tilt degrees, P1-frame metrics, reset recalculates | ✅ Done + regression tests |
+| F4 | Session video persistence (IndexedDB v2) + reopen restores video/skeleton | ✅ Done |
+| F5 | Session export: per-session JSON + all-sessions CSV | ✅ Done |
+| F6 | Local rule-based coach (`coachRules.ts`); Gemini endpoints/dependency removed; server = static + health | ✅ Done |
+| F7 | Three.js lazy code-split; MediaPipe wasm pinned to npm version | ✅ Done |
+| F8 | `strict` + `noUnusedLocals/Parameters` typecheck (0 errors); audit clean (0 vulns); CI workflow | ✅ Done |
+| F9 | Biomechanics provenance labelling (measured vs reference model) | ✅ Done |
+| F10 | Android: real pose pipeline (MediaPipe Tasks Android), physics convergence to F1 goldens, Room migrations, wrapper restore | ⏸ Frozen by decision — do after Web stabilizes |
+| F11 | Accounts/sync | ⏸ Deferred — export (F5) is the interim data-portability story |

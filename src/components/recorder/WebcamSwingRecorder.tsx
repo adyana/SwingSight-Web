@@ -3,9 +3,6 @@ import { ShotTelemetry, TracerThemeConfig } from '../../types/golf';
 import {
   Camera,
   Video,
-  Play,
-  Pause,
-  RotateCcw,
   Sparkles,
   Grid,
   Circle,
@@ -14,10 +11,8 @@ import {
   Eye,
   Sliders,
   CheckCircle2,
-  FileVideo,
-  X,
 } from 'lucide-react';
-import type { SwingAnalysisResult, SwingPerspective, VideoSource } from '../../types/swingAnalysis';
+import type { PersistedSwingSession, SwingAnalysisResult, SwingPerspective, VideoSource } from '../../types/swingAnalysis';
 import { useVideoPoseAnalysis } from '../../hooks/useVideoPoseAnalysis';
 import { saveSwingSession } from '../../utils/swingSessionStore';
 import { validateVideoFile } from '../../utils/uploadValidation';
@@ -27,6 +22,12 @@ import { SkeletonOverlay } from './SkeletonOverlay';
 import type { DetectedSwingPhase } from '../../types/swingAnalysis';
 import { calculateMetrics } from '../../utils/poseAnalysisUtils';
 
+export interface RestoredSession {
+  session: PersistedSwingSession;
+  /** Stored source video, or null for legacy sessions saved without one. */
+  videoBlob: Blob | null;
+}
+
 interface WebcamSwingRecorderProps {
   shot: ShotTelemetry;
   theme: TracerThemeConfig;
@@ -34,6 +35,8 @@ interface WebcamSwingRecorderProps {
   onAnalysisComplete?: (analysis: SwingAnalysisResult) => void;
   /** Optional externally-supplied video file (e.g. from the main header Upload button). */
   externalUpload?: { id: number; file: File } | null;
+  /** A previously persisted session to restore (video + analysis) into the recorder. */
+  restoredSession?: RestoredSession | null;
 }
 
 export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
@@ -42,18 +45,22 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   onSynthesizeTracer,
   onAnalysisComplete,
   externalUpload,
+  restoredSession,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordedChunksRef = useRef<Blob[]>([]);
   const uploadedUrlRef = useRef<string | null>(null);
+  /** Blob/File behind the current object URL, persisted with the session. */
+  const uploadedBlobRef = useRef<Blob | File | null>(null);
+  /** Trim window to re-apply when a restored session's video finishes loading. */
+  const restoredTrimRef = useRef<{ start: number; end: number } | null>(null);
   // When a video is pushed in from the main-page header, auto-run the
   // swing-analysis engine as soon as the video metadata is available.
   const pendingAutoRunRef = useRef(false);
   const { analyze, cancel, isAnalyzing, progress } = useVideoPoseAnalysis();
 
-  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -65,7 +72,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   const [showSwingPlane, setShowSwingPlane] = useState(true);
   const [showHeadCircle, setShowHeadCircle] = useState(true);
   const [showPostureGrid, setShowPostureGrid] = useState(false);
-  const [showTracerOverlay, setShowTracerOverlay] = useState(true);
+  const showTracerOverlay = true; // tracer overlay always-on in the viewfinder
   const [showSkeleton, setShowSkeleton] = useState(true);
   const [viewAngle, setViewAngle] = useState<SwingPerspective>('DTL');
   const [analysisSource, setAnalysisSource] = useState<VideoSource>('upload');
@@ -80,9 +87,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   const [originalPhases, setOriginalPhases] = useState<DetectedSwingPhase[]>([]);
   const [previewTime, setPreviewTime] = useState<number | null>(null);
 
-  const replaceUploadedVideo = (url: string | null) => {
+  const replaceUploadedVideo = (url: string | null, blob: Blob | File | null = null) => {
     if (uploadedUrlRef.current) URL.revokeObjectURL(uploadedUrlRef.current);
     uploadedUrlRef.current = url;
+    uploadedBlobRef.current = blob;
     setUploadedVideoUrl(url);
   };
 
@@ -108,10 +116,42 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     // onLoadedMetadata before kicking off analysis (prevents stale trim
     // values from a previously-loaded video).
     setVideoDuration(0);
-    replaceUploadedVideo(URL.createObjectURL(file));
+    replaceUploadedVideo(URL.createObjectURL(file), file);
     pendingAutoRunRef.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalUpload?.id]);
+
+  // Restore a persisted session (from Session History → Reopen): reload its
+  // stored video (when present) and its analysis/phases into the recorder so
+  // skeleton playback and phase correction work exactly as they did live.
+  useEffect(() => {
+    if (!restoredSession) return;
+    const { session, videoBlob } = restoredSession;
+    stopCamera();
+    setAnalysisError(null);
+    setAnalysisSource(session.source);
+    setViewAngle(session.perspective);
+    setUploadedFileName(session.fileName);
+    setIsReviewing(false);
+    setVideoDuration(0);
+    restoredTrimRef.current = {
+      start: session.analysis.trimStartSec,
+      end: session.analysis.trimEndSec,
+    };
+    if (videoBlob) {
+      replaceUploadedVideo(URL.createObjectURL(videoBlob), videoBlob);
+    } else {
+      // Legacy session without a stored video: analysis data still restores,
+      // but there is no video to play the skeleton over.
+      replaceUploadedVideo(null);
+      restoredTrimRef.current = null;
+    }
+    setAnalysisResult(session.analysis);
+    setEditablePhases([...session.analysis.phases]);
+    setOriginalPhases([...session.analysis.phases]);
+    onAnalysisComplete?.(session.analysis);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoredSession]);
 
   // When uploadedVideoUrl changes, check if metadata is already available
   // (e.g. cached/synchronous load in some browsers).
@@ -129,8 +169,16 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       return;
     }
     setVideoDuration(duration);
-    setTrimStartSec(0);
-    setTrimEndSec(duration);
+    if (restoredTrimRef.current) {
+      // Reopened persisted session: re-apply its original trim window.
+      const { start, end } = restoredTrimRef.current;
+      restoredTrimRef.current = null;
+      setTrimStartSec(Math.max(0, Math.min(start, duration)));
+      setTrimEndSec(Math.max(0, Math.min(end, duration)));
+    } else {
+      setTrimStartSec(0);
+      setTrimEndSec(duration);
+    }
     setAnalysisError(null);
 
     // If this upload was externally triggered (from the header button),
@@ -164,14 +212,17 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       setEditablePhases([...result.phases]);
       setOriginalPhases([...result.phases]);
       onAnalysisComplete?.(result);
-      await saveSwingSession({
-        id: result.id,
-        createdAt: result.createdAt,
-        source: analysisSource,
-        perspective: viewAngle,
-        fileName: uploadedFileName || 'Recorded swing.webm',
-        analysis: result,
-      });
+      await saveSwingSession(
+        {
+          id: result.id,
+          createdAt: result.createdAt,
+          source: analysisSource,
+          perspective: viewAngle,
+          fileName: uploadedFileName || 'Recorded swing.webm',
+          analysis: result,
+        },
+        uploadedBlobRef.current ?? undefined,
+      );
     } catch (error) {
       if ((error as DOMException).name !== 'AbortError') {
         setAnalysisError(error instanceof Error ? error.message : 'Video analysis failed.');
@@ -200,7 +251,13 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   const handleResetToAuto = useCallback(() => {
     setEditablePhases([...originalPhases]);
     if (analysisResult) {
-      const resetResult = { ...analysisResult, phases: [...originalPhases] };
+      // Recalculate metrics from the restored auto phases — the metrics on
+      // screen must match the phases being displayed.
+      const resetResult = {
+        ...analysisResult,
+        phases: [...originalPhases],
+        metrics: calculateMetrics(analysisResult.poseFrames, originalPhases),
+      };
       setAnalysisResult(resetResult);
       onAnalysisComplete?.(resetResult);
     }
@@ -229,12 +286,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
         videoRef.current.srcObject = stream;
         videoRef.current.play();
       }
-      setHasCameraPermission(true);
       setIsCameraActive(true);
       setIsReviewing(false);
     } catch (err) {
       console.warn('Camera access denied or unavailable; switching to simulation mode:', err);
-      setHasCameraPermission(false);
       setIsCameraActive(false);
     }
   };
@@ -286,7 +341,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
           stopCamera();
           const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
           const url = URL.createObjectURL(blob);
-          replaceUploadedVideo(url);
+          replaceUploadedVideo(url, blob);
           setUploadedFileName(`Recorded swing ${new Date().toLocaleTimeString()}.webm`);
           setAnalysisSource('recording');
           setIsRecording(false);
@@ -324,8 +379,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
 
       ctx.clearRect(0, 0, w, h);
 
-      // If camera is not active and not reviewing, draw simulated golf bay backdrop
-      if (!isCameraActive && !isReviewing) {
+      // Simulated golf-bay backdrop ONLY when there is no real video to show.
+      // Drawing it over an uploaded/restored video would occlude the user's
+      // own swing behind the fake scene (validation defect, 2026-12-15).
+      if (!isCameraActive && !isReviewing && !uploadedVideoUrl) {
         // Gradient backdrop
         const grad = ctx.createLinearGradient(0, 0, 0, h);
         grad.addColorStop(0, '#0a101d');
@@ -500,6 +557,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   }, [
     isCameraActive,
     isReviewing,
+    uploadedVideoUrl,
     reviewProgress,
     showTargetLine,
     showSwingPlane,
