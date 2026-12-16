@@ -291,9 +291,19 @@ manual steps beyond filming; a shared artifact demonstrably opens the sample/dem
 
 ### L4 — Public beta launch (a gate, not a feature phase)
 
-- [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup)
-- [ ] Deployment to the owner's small webserver (no CI service): run the production build (`dist/server.cjs`), put it behind the server's HTTPS/reverse-proxy as applicable, pinned/self-hosted MediaPipe WASM decision (CDN is a supply-chain risk), performance budget, error reporting (opt-in)
-- [ ] **Write the build/deploy runbook on the server once the works are done** — exact build commands, version bump to `1.0.0` everywhere (package/lockfile/badge/CHANGELOG/tag), start/restart, log locations, rollback. This runbook is a deliverable of this phase, written from the finished works, not planned in the abstract beforehand
+Decisions status (2026-12-16): privacy contact placeholder **kept for
+now** (#3, replace before public); deployment-target details **pending
+owner check** (#1 — server OS/runtime, proxy/TLS, bandwidth, domain);
+beta cohort **blank for now** (#6). Version unification (#2) done below.
+Repo visibility (#4) deferred until deployment exists (private until
+then). MediaPipe self-hosting (#5) deferred pending #1 bandwidth:
+measured cost is ~11MB runtime WASM (+316KB JS) and a 5.8MB model file —
+self-hostable, but ~17–28MB of committed binaries; CDN remains until
+the server's capacity is confirmed.
+
+- [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup) — *cohort list pending (#6)*
+- [ ] Deployment to the owner's small webserver (no CI service): run the production build (`dist/server.cjs`), put it behind the server's HTTPS/reverse-proxy as applicable, pinned/self-hosted MediaPipe WASM decision (CDN is a supply-chain risk), performance budget, error reporting (opt-in) — *blocked on #1*
+- [ ] **Write the build/deploy runbook on the server once the works are done** — exact build commands, start/restart, log locations, rollback. Version bump to `1.0.0` everywhere is **done** (package/lockfile/badge/header UI/CHANGELOG heading, 2026-12-16, no tag yet — tag at deployment). This runbook is a deliverable of this phase, written from the finished works, not planned in the abstract beforehand
 - [ ] Support surface from the manual's troubleshooting section; known-limitations copy stays in-product (measured vs simulated)
 
 **Exit metrics (directional at beta n):** activation ≥60% of first visits

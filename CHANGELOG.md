@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [1.0.0] - 2026-12-16
+
+L4 build prep: version unified to 1.0.0 (package, lockfile, header UI,
+README badge). Deployment to the owner's small webserver, the
+build/deploy runbook, release tag, public-visibility flip, cohort and
+real privacy contact are pending (see PLAN L4 status).
 
 ### L0 stabilization (2026-12-16)
 
