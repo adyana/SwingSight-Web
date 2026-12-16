@@ -304,7 +304,18 @@ the server's capacity is confirmed.
 - [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup) — *cohort list pending (#6)*
 - [ ] Deployment to the owner's small webserver (no CI service): run the production build (`dist/server.cjs`), put it behind the server's HTTPS/reverse-proxy as applicable, pinned/self-hosted MediaPipe WASM decision (CDN is a supply-chain risk), performance budget, error reporting (opt-in) — *blocked on #1*
 - [ ] **Write the build/deploy runbook on the server once the works are done** — exact build commands, start/restart, log locations, rollback. Version bump to `1.0.0` everywhere is **done** (package/lockfile/badge/header UI/CHANGELOG heading, 2026-12-16, no tag yet — tag at deployment). This runbook is a deliverable of this phase, written from the finished works, not planned in the abstract beforehand
-- [ ] Support surface from the manual's troubleshooting section; known-limitations copy stays in-product (measured vs simulated)
+- [x] Support surface from the manual's troubleshooting section; known-limitations copy stays in-product (measured vs simulated)
+- [x] Deployment runbook written (`docs/DEPLOYMENT.md`: build, systemd/nginx/Caddy examples, update/rollback, troubleshooting) — ready to execute/copy to the server once #1 details land; deployment itself pending #1 + access
+- [x] Static cache hardening: hashed `/assets/*` immutable 1y, `index.html` no-cache (verified via curl headers)
+- [x] Release tag `v1.0.0` + Web repo public (2026-12-16); Android remains private until A9
+
+> **Wall-time gate update (2026-12-16, headed probe):** upload→saved for
+> the 14s suvichaya clip was **33s** in headed Chrome on this Mac
+> (preflight + playback capture included), and px-senior tempo varied to
+> null this run (coarse-sampling variance). The <15s criterion is
+> therefore **not met on any hardware measured so far** — carried into
+> beta as a known risk to measure on cohort devices, not claimed. The
+> runbook's release checklist records the same.
 
 **Exit metrics (directional at beta n):** activation ≥60% of first visits
 completing an analysis; tempo-gated <20% of analyses; median time-to-result

@@ -10,9 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2026-12-16
 
 L4 build prep: version unified to 1.0.0 (package, lockfile, header UI,
-README badge). Deployment to the owner's small webserver, the
-build/deploy runbook, release tag, public-visibility flip, cohort and
-real privacy contact are pending (see PLAN L4 status).
+README badge), immutable cache headers for hashed assets, deployment
+runbook (`docs/DEPLOYMENT.md`), `v1.0.0` tag, and the Web repo made
+public. Deployment to the owner's small webserver, cohort, and real
+privacy contact remain pending (see PLAN L4 status). Headed timing
+spot-check: 14s clip upload→saved 33s on the dev Mac — the <15s wall
+criterion is not met on measured hardware and is carried into beta.
 
 ### L0 stabilization (2026-12-16)
 
