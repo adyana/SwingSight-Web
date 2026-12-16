@@ -244,15 +244,25 @@ case (man-practice class) before analysis; full test suite green.
 Goal: a stranger succeeds without instructions. No onboarding, sample
 video, or share path exists today.
 
-- [ ] **Bundled sample swing** — one-tap "Try a sample" with a licence-clear clip (prefer an owned recording; else trimmed CC clip with in-app attribution), analysed end-to-end with no file/camera friction
-- [ ] **3-step first-run** — sample/upload → review phases (with correction hint) → coach result; empty states teach the next action instead of showing blanks
-- [ ] **Browser capability handling** — detect and explain Chromium-recommended path up front; graceful messaging/fallback for Safari/Firefox instead of silent pose failure
-- [ ] Drag-and-drop upload target; **PWA install/offline shell (stretch)** if capacity allows after the above
+- [x] **Bundled sample swing** — decision (owner-delegated, criteria: stability/performance/portability): the corpus clip `px-man-6541842` (Kampus Production via Pexels, free licence, credited in-app) bundled at `public/sample-swing.mp4` (1.2MB, 720×1280, 8s normal-speed — reliably passes preflight and reports tempo, unlike the slow-mo anchors; same asset/trim ports to Android A7 unchanged). One tap in the first-run card loads it through the same ingestion path as a real upload
+- [x] **3-step first-run** — non-modal first-run card in the recorder (no account, no blocking tour): try sample → review/correct phases → coach. Same copy/flow intended for Android A7
+- [x] **Browser capability handling (soft policy)** — `capability.ts` probes WebAssembly/WebGL/camera/IndexedDB up front; missing items show a dismissible banner recommending Chromium/Edge, never a hard gate (pose analysis itself fails open per-feature)
+- [x] **Drag-and-drop upload** — drop a video file anywhere on the recorder panel (ring highlight while dragging); same validation/auto-analyse path as the header upload. **PWA deferred** to L3+ by decision (service-worker risk > pre-launch value; sample/model assets are local/stable without it)
 
 **Exit gate:** cold start → completed sample analysis in <60 s including model
 load, measured on a mid-range laptop + one phone browser; activation funnel
 (install / sample-or-upload started / analysis completed / gated) is
 instrumented locally for the beta.
+
+> **Status 2026-12-16 (L2 close-out):** harness sample check (baseline
+> smoke in `scripts/validate-videos.mjs`): tab switch + sample fetch +
+> preflight + analysis → saved panel in **22s** in headless Chrome,
+> tempo 3.18 reported — <60s gate **met** under test conditions (real
+> mid-range laptop expected faster; phone-browser measurement still
+> outstanding and carried to L4 beta). Local funnel counters instrumented
+> (`src/utils/funnel.ts`: sample/upload started, analysis completed/gated,
+> preflight warned; verified in harness via localStorage readout).
+> PWA stretch explicitly deferred, not failed.
 
 ### L3 — Retention (v1.1: the practice loop)
 

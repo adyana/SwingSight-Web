@@ -346,10 +346,19 @@ Coaching is a deterministic local rule engine (`coachRules.ts`): the same shot a
 
 ### Uploading a Video
 
-1. Click **Upload Swing** in the top header (or analyze a webcam recording, below)
+1. Click **Upload Swing** in the top header, **drop a video file anywhere on
+   the recorder panel**, or tap **Try the sample swing** on the first-run
+   card to analyse the bundled sample clip (Kampus Production via Pexels)
 2. Select a video file (**MP4 or WebM**, maximum 100 MB)
 3. Use a clip of **one swing, 2–30 seconds** — trim with the Trim start/end sliders if needed
-4. Videos uploaded from the header are analysed automatically; recordings ask you to press **Analyze swing**
+4. Videos uploaded from the header, dropped, or loaded as the sample are
+   analysed automatically; recordings ask you to press **Analyze swing**
+
+If your browser lacks WebAssembly, WebGL, camera access or IndexedDB, a
+dismissible banner says so up front — a recent Chrome or Edge gives the
+most reliable experience. Activation counters (sample/upload started,
+analyses completed/gated, preflight warnings) are kept only in this
+device's browser storage; nothing is sent anywhere.
 
 ### Analyzing the Swing
 

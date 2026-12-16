@@ -64,6 +64,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/VALIDATION-L1-2026-12-16.md` (+ DOCX twin). Wall-time <15s gate
   remains provisional pending real-device measurement at L4 (see report).
 
+### L2 activation: sample swing, first-run card, capability banner (2026-12-16)
+
+- Bundled sample swing (`public/sample-swing.mp4`, Kampus Production via
+  Pexels, credited in-app) with one-tap loading through the normal upload
+  ingestion path; first-run card (sample → review phases → coach) in the
+  recorder empty state. The same asset and flow are intended for Android A7.
+- Drag-and-drop video upload anywhere on the recorder panel.
+- Browser capability probe (WebAssembly/WebGL/camera/IndexedDB) with a
+  dismissible soft-warning banner; no hard gates.
+- Local-only activation funnel counters (localStorage): sample/upload
+  started, analysis completed/gated, preflight warned. No network events.
+- PWA install/offline deferred by decision (stability over pre-launch
+  surface); revisit in L3/L4.
+
 ## [0.1.0] - 2026-12-15
 
 ### Web-first fix program (Android frozen; local-only data; local-rules coaching)
