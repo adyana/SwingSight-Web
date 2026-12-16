@@ -167,5 +167,137 @@ forward-compatible shape).
 | F7 | Three.js lazy code-split; MediaPipe wasm pinned to npm version | ✅ Done |
 | F8 | `strict` + `noUnusedLocals/Parameters` typecheck (0 errors); audit clean (0 vulns); CI workflow | ✅ Done |
 | F9 | Biomechanics provenance labelling (measured vs reference model) | ✅ Done |
-| F10 | Android: real pose pipeline (MediaPipe Tasks Android), physics convergence to F1 goldens, Room migrations, wrapper restore | ⏸ Frozen by decision — do after Web stabilizes |
-| F11 | Accounts/sync | ⏸ Deferred — export (F5) is the interim data-portability story |
+| F10 | Android: real pose pipeline (MediaPipe Tasks Android), physics convergence to F1 goldens, Room migrations, wrapper restore | ✅ Done separately — Android thaw A0–A5 (`feat/android-thaw`); superseded by Launch program below |
+| F11 | Accounts/sync | ⏸ Deferred — export (F5) is the interim data-portability story; revisit as L5 experiment |
+
+---
+
+## Launch program — Web public beta (2026-12-16)
+
+Product-owner plan written in `SwingSight-Web` (this file) with the Android
+companion at `SwingSight/docs/LAUNCH_ROADMAP.md` (phases A6–A10).
+Positioning: *"Free swing check from your phone video in under a minute —
+no signup, your video never leaves your device, and anything we can't
+measure shows `—`, never a guess."* Core local-only analysis stays free;
+accounts/sync and AI coaching are later opt-in experiments (L5), never
+gates on the core loop. Non-goals (unchanged): launch-monitor claims
+(ball/clubhead measurement from video), medical/injury assessment, iOS
+native app.
+
+Phase order is by outcome — reliability → activation → retention →
+launch gate → monetisation experiments. A phase does not start its
+user-facing work until the prior phase's exit gate is met.
+
+### L0 — Stabilize & merge (main becomes the shippable truth)
+
+Goal: `main` is the product; the fix branch is history.
+
+> **Decisions (2026-12-16, owner):** no GitHub CI — verification is
+> **local only** (`npm ci`, lint, tests, build, audit on the dev machine);
+> `.github/workflows/ci.yml` is removed in L0 (Android's is removed in A7).
+> Deployment target is the owner's small webserver; the build/deploy
+> runbook is written **on that server once the works are done** (L4),
+> not before. Version everywhere is **1.0.0**, unified during the build
+> (package, lockfile, README badge — already 1.0.0 — CHANGELOG, tag);
+> until then the `0.1.0`/`1.0.0` mismatch is a recorded known item.
+> Privacy contact is a randomized placeholder for now
+> (`privacy@swingsight.example` in `PRIVACY.md`) — replace with a real
+> monitored contact before any public launch. Repos stay private until L4.
+
+- [ ] Merge `fix/web-first-calibration-validation` → `main` (local merge after local verification; push when ready); remove `.github/workflows/ci.yml`
+- [ ] Local verification from a clean tree: `npm ci && npm run lint && npm run test && npm run build` (+ `npm audit --audit-level=high`) all pass — this replaces any CI gate
+- [ ] Copy honesty pass: README "AI-powered" → local rule-based coach; delivery sliders renamed for the public ("entered by you → estimated flight, not measured")
+- [ ] Privacy page draft: `PRIVACY.md` (plain English: local-only storage, export/delete anytime, placeholder contact above)
+- [ ] Mark F10/F11 statuses above as superseded/deferred-by-L5 (done in this section)
+
+**Exit gate:** local clean build passes (commands above); manual/README
+spot-check finds no stale claims; `1.0.0` version unification + tag
+`v1.0.0` happen at build time once the works are done (see L4 runbook).
+
+### L1 — Core reliability (headline metrics must work)
+
+Goal: a good phone video reliably yields phases + tempo, fast enough that
+nobody abandons. Evidence: tempo gated to `—` on both good validation
+clips and analysis took 41–62 s/clip (`docs/VALIDATION-2026-12-15.md`).
+
+- [ ] **Windowed first-swing phase detector** — replace global wrist-max P4 lock with a first-swing window (address → backswing rise → top → downswing) in `detectPhases`; synthetic unit tests + regression-run the 3 validation clips (`scripts/validate-videos.mjs`)
+- [ ] **Capture preflight (upload + webcam)** — in ~2 s before full analysis: golfer framing (% of frame height), DTL vs face-on suggestion, blur/darkness warning, "too small — move closer" reject with retake guidance. Failing fast beats failing after a minute of analysis
+- [ ] **Web Worker pose pipeline** — move MediaPipe sampling off the main thread; preserve progress/cancel; main-thread fallback where Workers/WASM are unavailable
+- [ ] **Slow-motion labelling** — detect high-fps footage and label it (tempo ratio is preserved; timing display must not mislead)
+- [ ] Grow the validation corpus beyond 3 clips (10–20 licence-clear phone-style clips: range tripod, bag-height, face-on) so gates below mean something
+
+**Exit gate:** tempo reported (not gated) on ≥80% of the corpus; median analysis
+<15 s for a 14 s clip on a mid-range laptop; preflight flags the small-subject
+case (man-practice class) before analysis; full test suite green.
+
+### L2 — Activation & first-run (cold start → first result)
+
+Goal: a stranger succeeds without instructions. No onboarding, sample
+video, or share path exists today.
+
+- [ ] **Bundled sample swing** — one-tap "Try a sample" with a licence-clear clip (prefer an owned recording; else trimmed CC clip with in-app attribution), analysed end-to-end with no file/camera friction
+- [ ] **3-step first-run** — sample/upload → review phases (with correction hint) → coach result; empty states teach the next action instead of showing blanks
+- [ ] **Browser capability handling** — detect and explain Chromium-recommended path up front; graceful messaging/fallback for Safari/Firefox instead of silent pose failure
+- [ ] Drag-and-drop upload target; **PWA install/offline shell (stretch)** if capacity allows after the above
+
+**Exit gate:** cold start → completed sample analysis in <60 s including model
+load, measured on a mid-range laptop + one phone browser; activation funnel
+(install / sample-or-upload started / analysis completed / gated) is
+instrumented locally for the beta.
+
+### L3 — Retention (v1.1: the practice loop)
+
+Goal: week-2 reasons to return. Today history is a log with table compare;
+there is no progress view, plan, or share artifact.
+
+- [ ] **Before/After compare (hero feature)** — synced dual-video playback, ghost-skeleton overlay, per-metric deltas (reuses `CompareView` selection model)
+- [ ] **Progress dashboard** — per-club trends over time from stored sessions: tempo consistency, analysis quality %, dispersion tightening
+- [ ] **Practice plan** — coach drills become a dated 7-day plan with done-state persisted locally and a one-tap "re-test" that reopens the same drill framing
+- [ ] **Share card + PDF report** — branded PNG/clip (skeleton + quality + headline metric) for WhatsApp/coach/social; clean PDF for lessons (growth loop, not raw JSON)
+- [ ] **Cross-device import** — import a session JSON exported from Android/Web (shapes already compatible); storage-quota visibility + per-session delete already exist — surface usage
+
+**Exit gate:** a user can complete before → drill plan → after in-app with no
+manual steps beyond filming; a shared artifact demonstrably opens the sample/demo flow.
+
+### L4 — Public beta launch (a gate, not a feature phase)
+
+- [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup)
+- [ ] Deployment to the owner's small webserver (no CI service): run the production build (`dist/server.cjs`), put it behind the server's HTTPS/reverse-proxy as applicable, pinned/self-hosted MediaPipe WASM decision (CDN is a supply-chain risk), performance budget, error reporting (opt-in)
+- [ ] **Write the build/deploy runbook on the server once the works are done** — exact build commands, version bump to `1.0.0` everywhere (package/lockfile/badge/CHANGELOG/tag), start/restart, log locations, rollback. This runbook is a deliverable of this phase, written from the finished works, not planned in the abstract beforehand
+- [ ] Support surface from the manual's troubleshooting section; known-limitations copy stays in-product (measured vs simulated)
+
+**Exit metrics (directional at beta n):** activation ≥60% of first visits
+completing an analysis; tempo-gated <20% of analyses; median time-to-result
+<15 s; crash-free sessions >99%; zero data-loss defects; D7 retention
+measured and reviewed before any marketing spend.
+
+### L5 — Post-launch experiments (one at a time, data decides)
+
+Candidates, in expected-value order — pick **one** per cycle after L4 review:
+
+1. Optional account + cloud sync (Google/Apple) behind the existing
+   `PersistedSwingSession` shape; local-only remains the free default
+2. Coach mode (roster, assign drills, comments) — B2B2C distribution
+3. Optional LLM coach tier (explicit opt-in, metrics-only payload; local rules stay free)
+4. Challenges/benchmarks — only with a real consented data pool; never faked percentiles
+
+Billing (Stripe/subscription) is deliberately last and depends on L4
+retention justifying it. Free tier stays: unlimited local analysis/history/export.
+
+### Crosswalk to Android (`SwingSight/docs/LAUNCH_ROADMAP.md`)
+
+| Outcome | Web | Android |
+|---|---|---|
+| Stabilize & merge | L0 | A7 (merge part) |
+| Core reliability | L1 | A6 (detector parity + real devices) |
+| Activation/first-run | L2 | A7 |
+| Retention loop | L3 | A8 |
+| Public launch | L4 (open beta) | A9 (Play closed → production) |
+| Monetisation experiments | L5 | A10 |
+
+### Open decisions for discussion
+
+1. L1 order: phase-detector fix before preflight/Worker, or parallel tracks?
+2. Sample clip: record an owned swing (clean licence, extra shoot) vs trimmed CC clip with attribution?
+3. PWA in L2 or defer to L3? Phone-to-tab handoff (QR) — worth it, or does cross-device import (L3) cover the range use-case?
+4. Beta telemetry: fully local counters, or opt-in anonymous funnel events from day one?
