@@ -204,11 +204,11 @@ Goal: `main` is the product; the fix branch is history.
 > (`privacy@swingsight.example` in `PRIVACY.md`) — replace with a real
 > monitored contact before any public launch. Repos stay private until L4.
 
-- [ ] Merge `fix/web-first-calibration-validation` → `main` (local merge after local verification; push when ready); remove `.github/workflows/ci.yml`
-- [ ] Local verification from a clean tree: `npm ci && npm run lint && npm run test && npm run build` (+ `npm audit --audit-level=high`) all pass — this replaces any CI gate
-- [ ] Copy honesty pass: README "AI-powered" → local rule-based coach; delivery sliders renamed for the public ("entered by you → estimated flight, not measured")
-- [ ] Privacy page draft: `PRIVACY.md` (plain English: local-only storage, export/delete anytime, placeholder contact above)
-- [ ] Mark F10/F11 statuses above as superseded/deferred-by-L5 (done in this section)
+- [x] Merge `fix/web-first-calibration-validation` → `main` (local merge after local verification; pushed 2026-12-16, `main` fast-forwarded to `6764d28`); remove `.github/workflows/ci.yml`
+- [x] Local verification from a clean tree: `npm ci && npm run lint && npm run test && npm run build` (+ `npm audit --audit-level=high`) all pass — this replaces any CI gate. Evidence 2026-12-16: lint pass, 179/179 tests (183 after L1 detector slice), build pass; audit has 0 high/critical and 1 moderate transitive (`semver` ReDoS, GHSA-rfgr-cjwv-66j6) — fix deferred to build-time update, not an L0 gate failure
+- [x] Copy honesty pass: README "AI-powered" → local rule-based coach; delivery sliders renamed for the public ("entered by you → estimated flight, not measured"). Manual DOCX twin regenerated (`scripts/build-docx-docs.py`) and content-verified after the copy pass
+- [x] Privacy page draft: `PRIVACY.md` (plain English: local-only storage, export/delete anytime, placeholder contact above)
+- [x] Mark F10/F11 statuses above as superseded/deferred-by-L5 (done in this section)
 
 **Exit gate:** local clean build passes (commands above); manual/README
 spot-check finds no stale claims; `1.0.0` version unification + tag

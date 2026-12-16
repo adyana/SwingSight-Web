@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### L0 stabilization (2026-12-16)
+
+- Merged `fix/web-first-calibration-validation` into `main` after local
+  verification (`npm ci`, lint, 179 tests, production build, audit).
+- Verification is local-only per owner decision: the GitHub Actions
+  workflow added in 0.1.0 is removed, superseding the "CI" line below.
+  Deployment target is the owner's small webserver; the build/deploy
+  runbook will be written there once the launch works are done (PLAN L4).
+- Copy honesty pass: AI-powered/professional claims replaced with
+  local rule-based coaching, and delivery sliders are now labelled as
+  values entered by the user driving a simulated (estimated) flight.
+  Manual ranges corrected to the UI values; DOCX twin regenerated.
+- Added draft `PRIVACY.md` (local-only data handling; placeholder
+  contact `privacy@swingsight.example` — replace before public launch).
+- Version unification to `1.0.0` everywhere happens at build time;
+  until then `package.json` (0.1.0) and the README badge (1.0.0)
+  knowingly differ. Audit currently reports 0 high/critical and
+  1 moderate transitive (`semver` ReDoS) — fix rides the build update.
+
 ## [0.1.0] - 2026-12-15
 
 ### Web-first fix program (Android frozen; local-only data; local-rules coaching)
@@ -41,9 +62,10 @@ rule-based coach; keep data local (IndexedDB) with JSON/CSV export
 - **MediaPipe pinned**: wasm CDN version locked to the npm dependency (1.0.1).
 - **Type safety**: `strict` + `noUnusedLocals/Parameters` enabled (0 errors),
   `@types/react(-dom)` added, 47 dead imports/props removed.
-- **Security**: `npm audit` clean (0 vulnerabilities).
+- **Security**: `npm audit` clean (0 vulnerabilities at release time).
 - **CI**: GitHub Actions workflow (install, strict typecheck, tests, build,
-  audit-on-high).
+  audit-on-high). *(Removed in L0 — verification is local-only; see
+  Unreleased above.)*
 - **Repo hygiene**: `bun.lock` and tracked `graphify-out/` removed (single
   lockfile); package renamed `swingsight-web`.
 - **Honesty labelling**: biomechanics mannequin now carries a provenance note
