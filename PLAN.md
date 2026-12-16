@@ -220,7 +220,7 @@ Goal: a good phone video reliably yields phases + tempo, fast enough that
 nobody abandons. Evidence: tempo gated to `—` on both good validation
 clips and analysis took 41–62 s/clip (`docs/VALIDATION-2026-12-15.md`).
 
-- [ ] **Windowed first-swing phase detector** — replace global wrist-max P4 lock with a first-swing window (address → backswing rise → top → downswing) in `detectPhases`; synthetic unit tests + regression-run the 3 validation clips (`scripts/validate-videos.mjs`)
+- [x] **Windowed first-swing phase detector (v1)** — replace global wrist-max P4 lock with a first-swing window in `detectPhases`: first prominent wrist rise (local wrist-Y minimum ≥35% of clip range above its preceding trough) defines address→top; impact/finish search is bounded to that swing (ends when followthrough lifts wrists ≥35% of range from their post-top low). No pattern → legacy fallback. Synthetic regression tests added (prev-finish-at-start, higher later swing, waggle, fallback). Real-video re-run 2026-12-16 (`scripts/validate-videos.mjs`, same 3 Commons clips/trim as Dec 15): Suvichaya tempo **2.56** (was gated `—`, garbage 0.55), man-practice tempo **1.49** (was gated `—`/522, still Q69-capped with sparse-detection message), Kanagawa tempo still gated `—` (correctly: backswing 0.2 s/downswing 8.47 s from the same spurious early wrist-Y jump the legacy detector also locked — elevated-rear wrist-Y is a weak signal; do not overfit thresholds to this one clip, tune against the grown corpus below). Caveat: Suvichaya P7 lands on the last sampled frame, so its impact lock is still suspect even though the ratio is plausible
 - [ ] **Capture preflight (upload + webcam)** — in ~2 s before full analysis: golfer framing (% of frame height), DTL vs face-on suggestion, blur/darkness warning, "too small — move closer" reject with retake guidance. Failing fast beats failing after a minute of analysis
 - [ ] **Web Worker pose pipeline** — move MediaPipe sampling off the main thread; preserve progress/cancel; main-thread fallback where Workers/WASM are unavailable
 - [ ] **Slow-motion labelling** — detect high-fps footage and label it (tempo ratio is preserved; timing display must not mislead)
@@ -229,6 +229,11 @@ clips and analysis took 41–62 s/clip (`docs/VALIDATION-2026-12-15.md`).
 **Exit gate:** tempo reported (not gated) on ≥80% of the corpus; median analysis
 <15 s for a 14 s clip on a mid-range laptop; preflight flags the small-subject
 case (man-practice class) before analysis; full test suite green.
+
+> **Status 2026-12-16 (detector v1 slice):** suite green (183 tests).
+> Tempo reported on 2/3 validation clips (see detector item) — the ≥80%
+> gate cannot be judged until the corpus grows. Wall time on the re-run
+> was 39–76 s/clip, so the <15 s gate still depends on the Worker item.
 
 ### L2 — Activation & first-run (cold start → first result)
 

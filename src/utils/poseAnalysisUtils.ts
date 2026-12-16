@@ -65,14 +65,45 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
   // rather than fabricating timings from noise (real-video validation).
   if (valid.length < 6) return [];
 
-  const address = valid[0];
+  // First-swing windowing (L1): the legacy global wrist-Y minimum locks
+  // P4 onto a previous swing's finish at clip start (hands already high)
+  // or a later swing/finish that rises higher than the first swing's top
+  // — real-video validation saw P4 at 0.00s with tempo gated out. Instead,
+  // scan in time order for the first prominent wrist rise: a local wrist-Y
+  // minimum (top candidate) whose preceding trough (address candidate,
+  // deepest wrist Y before it) is at least 35% of the clip's whole wrist-Y
+  // range below it. Small waggles fail the prominence test; a clip that
+  // starts mid-followthrough simply descends to its address trough first.
+  // No such swing pattern -> fall back to the legacy global behaviour.
+  const wristYs = valid.map(
+    (frame) => (frame.landmarks[LEFT_WRIST].y + frame.landmarks[RIGHT_WRIST].y) / 2,
+  );
+  const wristMinY = Math.min(...wristYs);
+  const wristRangeGlobal = Math.max(...wristYs) - wristMinY;
 
-  // P4: Top of backswing — frame with lowest average wrist Y (highest in image)
-  const top = valid.reduce((best, frame) => {
-    const wristY = (frame.landmarks[LEFT_WRIST].y + frame.landmarks[RIGHT_WRIST].y) / 2;
-    const bestY = (best.landmarks[LEFT_WRIST].y + best.landmarks[RIGHT_WRIST].y) / 2;
-    return wristY < bestY ? frame : best;
-  }, valid[0]);
+  const firstSwing = ((): { addressIdx: number; topIdx: number } | null => {
+    if (wristRangeGlobal < 0.05) return null; // too little wrist travel to window
+    for (let i = 1; i < valid.length - 1; i++) {
+      const isLocalMin =
+        wristYs[i] <= wristYs[i - 1] &&
+        wristYs[i] <= wristYs[i + 1] &&
+        (wristYs[i] < wristYs[i - 1] || wristYs[i] < wristYs[i + 1]);
+      if (!isLocalMin) continue;
+      let troughIdx = 0;
+      for (let j = 1; j <= i; j++) {
+        if (wristYs[j] > wristYs[troughIdx]) troughIdx = j;
+      }
+      if (wristYs[troughIdx] - wristYs[i] >= wristRangeGlobal * 0.35) {
+        return { addressIdx: troughIdx, topIdx: i };
+      }
+    }
+    return null;
+  })();
+
+  const addressIdx = firstSwing?.addressIdx ?? 0;
+  const topIdx = firstSwing?.topIdx ?? wristYs.indexOf(wristMinY);
+  const address = valid[addressIdx];
+  const top = valid[topIdx];
 
   // P2: Takeaway — first frame where wrists have risen ~25% of the way from address to top
   const addressWristY = (address.landmarks[LEFT_WRIST].y + address.landmarks[RIGHT_WRIST].y) / 2;
@@ -85,8 +116,24 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
     return wy <= takeawayThreshold;
   }) ?? valid[Math.min(1, valid.length - 1)];
 
-  // P7: Impact — after top, frame where wrists are closest to hips (shaft parallel to ground moment)
-  const afterTop = valid.filter((frame) => frame.timeSec >= top.timeSec);
+  // P7: Impact — after top, frame where wrists are closest to hips (shaft parallel to ground moment).
+  // Windowed to the first swing: the search ends once followthrough has
+  // lifted the wrists 35% of the global range back up from their post-top
+  // low point, so a later swing's impact cannot win the closest-distance
+  // test. Legacy fallback (no first swing found) searches to clip end.
+  let impactEndIdx = valid.length - 1;
+  if (firstSwing) {
+    let postTopMaxY = wristYs[topIdx];
+    for (let j = topIdx + 1; j < valid.length; j++) {
+      if (wristYs[j] >= postTopMaxY) {
+        postTopMaxY = wristYs[j];
+      } else if (postTopMaxY - wristYs[j] >= wristRangeGlobal * 0.35) {
+        impactEndIdx = j;
+        break;
+      }
+    }
+  }
+  const afterTop = valid.slice(topIdx, impactEndIdx + 1);
   const impact = afterTop.reduce(
     (best, frame) => {
       const wrists = midpoint(frame.landmarks[LEFT_WRIST], frame.landmarks[RIGHT_WRIST]);
@@ -107,7 +154,7 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
   }) ?? afterTop[0] ?? top;
 
   const finish = closestPoseFrame(
-    valid,
+    valid.slice(0, impactEndIdx + 1),
     Math.min(trimEndSec, impact.timeSec + Math.max(0.2, (trimEndSec - impact.timeSec) * 0.6)),
   );
 

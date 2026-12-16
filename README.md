@@ -168,7 +168,7 @@ The ball flight simulation uses **numerical integration** (Euler method) with:
 
 ## Testing
 
-The project includes **179 unit tests** across 11 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
+The project includes **183 unit tests** across 11 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
 
 ```bash
 npm run test

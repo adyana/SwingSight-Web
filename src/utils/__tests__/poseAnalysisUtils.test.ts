@@ -420,6 +420,67 @@ describe('sanity gates', () => {
   });
 });
 
+/* ================================================================== */
+/*  First-swing windowed detection (L1, 2026-12-16)                    */
+/*                                                                     */
+/*  Regression class from real-video validation: the clip starts       */
+/*  mid-followthrough or contains later swings whose wrists rise       */
+/*  higher than the first swing's top, so the legacy global wrist-     */
+/*  Y minimum locked P4 at 0.00s / the finish. Detection must window   */
+/*  the FIRST complete swing instead.                                  */
+/* ================================================================== */
+
+describe('first-swing windowed phase detection', () => {
+  const framesFromWristY = (ys: number[]): PoseFrame[] =>
+    ys.map((y, i) =>
+      makeFrame(i * 0.1, {
+        [LEFT_WRIST]: { x: 0.48, y },
+        [RIGHT_WRIST]: { x: 0.52, y },
+        [LEFT_HIP]: { x: 0.45, y: 0.55 },
+        [RIGHT_HIP]: { x: 0.55, y: 0.55 },
+      }),
+    );
+
+  it('ignores a previous-swing finish at clip start and a higher finish later', () => {
+    // 0.20 prev finish (high) -> 0.72 address settle -> 0.30 top ->
+    // 0.58 impact -> 0.70 followthrough low -> 0.15 finish (higher
+    // than top) -> 0.55 at hip height (would win a global impact search)
+    const frames = framesFromWristY([0.2, 0.45, 0.68, 0.72, 0.55, 0.35, 0.3, 0.38, 0.58, 0.7, 0.4, 0.15, 0.55]);
+    const phases = detectPhases(frames, 1.2);
+    expect(phases.find((p) => p.id === 'P1')?.timeSec).toBeCloseTo(0.3, 5);
+    expect(phases.find((p) => p.id === 'P4')?.timeSec).toBeCloseTo(0.6, 5);
+    expect(phases.find((p) => p.id === 'P7')?.timeSec).toBeCloseTo(0.8, 5);
+    // First-swing tempo is recoverable: backswing 0.3s / downswing 0.2s.
+    expect(calculateMetrics(frames, phases).tempoRatio).toBeCloseTo(1.5, 5);
+  });
+
+  it('locks onto the first swing when a later swing tops higher', () => {
+    // Swing 1 top 0.30 at t=0.2; swing 2 top 0.10 (global wrist-Y min) at t=1.0.
+    const frames = framesFromWristY([0.7, 0.5, 0.3, 0.45, 0.58, 0.35, 0.2, 0.45, 0.7, 0.5, 0.1, 0.45, 0.58, 0.3]);
+    const phases = detectPhases(frames, 1.3);
+    expect(phases.find((p) => p.id === 'P1')?.timeSec).toBeCloseTo(0.0, 5);
+    expect(phases.find((p) => p.id === 'P4')?.timeSec).toBeCloseTo(0.2, 5);
+  });
+
+  it('ignores a small pre-swing waggle before the real backswing', () => {
+    // Waggle dip to 0.65 (rise 0.05), settle at address 0.72, real top 0.30.
+    const frames = framesFromWristY([0.7, 0.65, 0.68, 0.72, 0.5, 0.3, 0.45, 0.58, 0.4, 0.35]);
+    const phases = detectPhases(frames, 0.9);
+    expect(phases.find((p) => p.id === 'P1')?.timeSec).toBeCloseTo(0.3, 5);
+    expect(phases.find((p) => p.id === 'P4')?.timeSec).toBeCloseTo(0.5, 5);
+  });
+
+  it('falls back to legacy global behaviour when no swing pattern exists', () => {
+    // Hands rise monotonically — no interior top. Legacy semantics kept:
+    // P1 is the first frame, P4 the global wrist-Y minimum (last frame).
+    const frames = framesFromWristY([0.8, 0.7, 0.6, 0.5, 0.4, 0.3]);
+    const phases = detectPhases(frames, 0.5);
+    expect(phases).toHaveLength(6);
+    expect(phases.find((p) => p.id === 'P1')?.timeSec).toBeCloseTo(0.0, 5);
+    expect(phases.find((p) => p.id === 'P4')?.timeSec).toBeCloseTo(0.5, 5);
+  });
+});
+
 describe('computeQualityScore', () => {
   it('full coverage + confidence scores high', () => {
     expect(computeQualityScore(1, 1)).toBe(100);
