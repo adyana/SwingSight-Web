@@ -76,6 +76,28 @@ results.baseline.coachHasStrengths = /key delivery strengths/i.test(coachText);
 await shot('03-local-coach');
 console.log('baseline', JSON.stringify(results.baseline));
 
+// L2 sample swing: one-tap bundled sample should analyse end-to-end
+// (preflight pass -> saved panel) with a reported tempo.
+try {
+  const sampleStart = Date.now();
+  await page.locator('button:has-text("Live Camera AR")').first().click();
+  await page.waitForSelector('#btn-try-sample', { timeout: 30000 });
+  await page.click('#btn-try-sample');
+  const savedForSample = page.locator('text=Pose analysis saved locally').first();
+  await savedForSample.waitFor({ timeout: 180000 });
+  const sampleText = await page.locator('body').innerText();
+  const tempoMatch = sampleText.match(/Tempo estimate:\s*([0-9.]+)/);
+  results.baseline.sample = {
+    wallSec: Math.round((Date.now() - sampleStart) / 1000),
+    tempoRatio: tempoMatch ? Number(tempoMatch[1]) : null,
+    funnel: await page.evaluate(() => localStorage.getItem('swingsight.funnel.v1')),
+  };
+  console.log('sample', JSON.stringify(results.baseline.sample));
+} catch (err) {
+  results.baseline.sampleError = String(err).slice(0, 300);
+  console.log('sample FAILED', results.baseline.sampleError);
+}
+
 // ── Per-video upload → analyze → persist → export → reopen ────────────
 const videosToRun = process.env.ONLY_BASELINE ? [] : VIDEOS;
 for (const video of videosToRun) {

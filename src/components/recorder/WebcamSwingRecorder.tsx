@@ -22,6 +22,8 @@ import { SkeletonOverlay } from './SkeletonOverlay';
 import type { DetectedSwingPhase } from '../../types/swingAnalysis';
 import { calculateMetrics } from '../../utils/poseAnalysisUtils';
 import type { PreflightVerdict } from '../../utils/preflight';
+import { recordFunnelEvent } from '../../utils/funnel';
+import { probeBrowserCapabilities } from '../../utils/capability';
 
 export interface RestoredSession {
   session: PersistedSwingSession;
@@ -90,6 +92,21 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   /** User-marked slow-motion source rate (0 = normal speed / unknown). */
   const [sourceFps, setSourceFps] = useState(0);
   const [preflightWarning, setPreflightWarning] = useState<PreflightVerdict | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [capabilityMissing, setCapabilityMissing] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('swingsight.capability-dismissed')) return;
+    } catch { /* private mode: still show the warning */ }
+    const report = probeBrowserCapabilities();
+    if (report.missing.length) setCapabilityMissing(report.missing);
+  }, []);
+
+  const dismissCapabilityWarning = () => {
+    setCapabilityMissing([]);
+    try { localStorage.setItem('swingsight.capability-dismissed', '1'); } catch { /* ignore */ }
+  };
 
   const replaceUploadedVideo = (url: string | null, blob: Blob | File | null = null) => {
     if (uploadedUrlRef.current) URL.revokeObjectURL(uploadedUrlRef.current);
@@ -99,30 +116,56 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     setPreflightWarning(null);
   };
 
-  // Consume a video file pushed in from the main-page header Upload button and
-  // feed it straight into the swing-analysis engine (useVideoPoseAnalysis).
-  useEffect(() => {
-    if (!externalUpload) return;
-    const { file } = externalUpload;
-
+  /**
+   * Single ingestion path for header uploads, drag-and-drop, and the
+   * bundled sample swing (L2): validate, swap the video in, and auto-run
+   * analysis once metadata loads. `funnelEvent` distinguishes sample
+   * starts from real uploads in the local activation counters.
+   */
+  const acceptVideoFile = (file: File, funnelEvent: 'upload_started' | 'sample_started' = 'upload_started') => {
     const validation = validateVideoFile(file);
     if (!validation.valid) {
       setAnalysisError(validation.errorMessage);
       return;
     }
-
     stopCamera();
     setAnalysisError(null);
     setAnalysisResult(null);
     setAnalysisSource('upload');
     setUploadedFileName(file.name);
     setIsReviewing(false);
+    recordFunnelEvent(funnelEvent);
     // Reset duration so the auto-run effect waits for the new video's
     // onLoadedMetadata before kicking off analysis (prevents stale trim
     // values from a previously-loaded video).
     setVideoDuration(0);
     replaceUploadedVideo(URL.createObjectURL(file), file);
     pendingAutoRunRef.current = true;
+  };
+
+  const loadSampleSwing = async () => {
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}sample-swing.mp4`);
+      if (!res.ok) throw new Error(`Sample fetch failed: ${res.status}`);
+      const blob = await res.blob();
+      acceptVideoFile(new File([blob], 'sample-swing.mp4', { type: 'video/mp4' }), 'sample_started');
+    } catch {
+      setAnalysisError('Could not load the sample swing. Check your connection and try again.');
+    }
+  };
+
+  const handleDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    setIsDraggingFile(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) acceptVideoFile(file);
+  };
+
+  // Consume a video file pushed in from the main-page header Upload button and
+  // feed it straight into the swing-analysis engine (useVideoPoseAnalysis).
+  useEffect(() => {
+    if (!externalUpload) return;
+    acceptVideoFile(externalUpload.file);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalUpload?.id]);
 
@@ -209,6 +252,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     if (!bypassPreflight) {
       const verdict = await preflight({ video, trimStartSec: trimStart, trimEndSec: trimEnd });
       if (verdict && verdict.tier !== 'pass') {
+        recordFunnelEvent('preflight_warned');
         setPreflightWarning(verdict);
         return;
       }
@@ -227,6 +271,8 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       setAnalysisResult(result);
       setEditablePhases([...result.phases]);
       setOriginalPhases([...result.phases]);
+      recordFunnelEvent('analysis_completed');
+      if (result.metrics.tempoRatio === null) recordFunnelEvent('analysis_gated');
       onAnalysisComplete?.(result);
       await saveSwingSession(
         {
@@ -587,7 +633,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   return (
     <div
       id="webcam-swing-recorder-section"
-      className="w-full bg-slate-900/40 backdrop-blur-md rounded-xl p-4 border border-slate-800 shadow-md flex flex-col gap-4"
+      onDragOver={(e) => { e.preventDefault(); setIsDraggingFile(true); }}
+      onDragLeave={() => setIsDraggingFile(false)}
+      onDrop={handleDrop}
+      className={`w-full bg-slate-900/40 backdrop-blur-md rounded-xl p-4 border border-slate-800 shadow-md flex flex-col gap-4 ${isDraggingFile ? 'ring-2 ring-emerald-400' : ''}`}
     >
       {/* Top Header & Mode Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -599,7 +648,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             <h3 className="text-xs font-bold text-white uppercase tracking-widest font-mono">
               Swing Video Analysis & AR Tracer Viewfinder
             </h3>
-            <p className="text-[11px] text-slate-400">Use the Upload Swing button in the top header to feed a video into the pose-analysis engine, record live below, or fly a Simulated Flight.</p>
+            <p className="text-[11px] text-slate-400">Try the sample swing above, drop a video file anywhere on this panel, use the Upload Swing button in the top header, record live, or fly a Simulated Flight.</p>
           </div>
         </div>
 
@@ -650,6 +699,30 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
           )}
         </div>
       </div>
+
+      {capabilityMissing.length > 0 && (
+        <div id="capability-warning" className="flex gap-2 items-start rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <p className="flex-1">
+            This browser is missing {capabilityMissing.join(', ')}. Analysis may still work, but for the best experience use a recent Chrome or Edge.
+          </p>
+          <button id="btn-capability-dismiss" onClick={dismissCapabilityWarning} className="px-2 py-0.5 rounded border border-amber-400/50 font-mono">Dismiss</button>
+        </div>
+      )}
+
+      {!uploadedVideoUrl && !isCameraActive && (
+        <div id="first-run-card" className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+          <p className="font-bold text-emerald-300 font-mono uppercase tracking-wide">First swing? Try a sample</p>
+          <p className="text-slate-300 mt-1">
+            1. Analyse the sample swing&nbsp;&nbsp;·&nbsp;&nbsp;2. Review the detected phases (drag markers to correct)&nbsp;&nbsp;·&nbsp;&nbsp;3. Read your coach feedback.
+            Or drop your own video file anywhere on this panel, use Upload Swing above, or record live. Your video never leaves this device.
+          </p>
+          <button id="btn-try-sample" onClick={() => void loadSampleSwing()} className="mt-2 px-3 py-1.5 rounded bg-emerald-500 text-slate-950 font-bold font-mono">
+            Try the sample swing
+          </button>
+          <p className="text-slate-500 mt-1.5">Sample: Kampus Production via Pexels (free licence; see docs/CORPUS.md).</p>
+        </div>
+      )}
 
       {/* Main Viewfinder Canvas & Video Container */}
       <div className="relative w-full h-[380px] md:h-[440px] bg-slate-950/80 rounded-xl overflow-hidden border border-slate-800 shadow-xl flex items-center justify-center">
