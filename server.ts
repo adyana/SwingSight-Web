@@ -30,7 +30,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    // Hashed build assets are immutable per deploy; the shell and the
+    // versionless sample video must always revalidate.
+    app.use(express.static(distPath, {
+      setHeaders(res, filePath) {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    }));
     // SPA fallback: serve index.html for any other path (tab-based router has
     // no URL routes, but this still covers deep links and refreshes). Express 4
     // path-to-regexp treats '*' as a universal wildcard; 'path*' variants only
