@@ -56,7 +56,7 @@ export function setDayDone(date: string, done: boolean, storage: StorageLike = l
   const set = readDoneSet(storage);
   if (done) set.add(date); else set.delete(date);
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({ done: [...set] }));
+    storage.setItem(STORAGE_KEY, JSON.stringify({ done: [...set], lastReviewed: date }));
   } catch {
     // Private mode/quota: plan checkboxes simply will not persist.
   }
