@@ -57,9 +57,26 @@ export function closestPoseFrame(frames: PoseFrame[], timeSec: number): PoseFram
 /*  Phase detection                                                    */
 /* ------------------------------------------------------------------ */
 
+/** Midpoint of the visible wrists (falls back to both when neither clears the bar). */
+function visibleWristMidpoint(frame: PoseFrame): { x: number; y: number } {
+  const wrists = [frame.landmarks[LEFT_WRIST], frame.landmarks[RIGHT_WRIST]];
+  const visible = wrists.filter((w) => (w?.visibility ?? 0) >= MIN_VISIBILITY);
+  const use = visible.length ? visible : wrists;
+  return {
+    x: use.reduce((s, w) => s + w.x, 0) / use.length,
+    y: use.reduce((s, w) => s + w.y, 0) / use.length,
+  };
+}
+
 export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedSwingPhase[] {
-  const valid = frames.filter((frame) =>
-    usable(frame, [LEFT_WRIST, RIGHT_WRIST, LEFT_HIP, RIGHT_HIP]),
+  // Hips must be visible; at least one wrist must be. Requiring both wrists
+  // discards every frame on clips where the far wrist is occluded (its
+  // visibility stays low while the near wrist tracks fine) — the phase
+  // signal only needs the best-visible wrist.
+  const valid = frames.filter(
+    (frame) =>
+      usable(frame, [LEFT_HIP, RIGHT_HIP]) &&
+      (usable(frame, [LEFT_WRIST]) || usable(frame, [RIGHT_WRIST])),
   );
   // Too few usable frames to locate six swing events — return no phases
   // rather than fabricating timings from noise (real-video validation).
@@ -75,9 +92,7 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
   // range below it. Small waggles fail the prominence test; a clip that
   // starts mid-followthrough simply descends to its address trough first.
   // No such swing pattern -> fall back to the legacy global behaviour.
-  const wristYs = valid.map(
-    (frame) => (frame.landmarks[LEFT_WRIST].y + frame.landmarks[RIGHT_WRIST].y) / 2,
-  );
+  const wristYs = valid.map((frame) => visibleWristMidpoint(frame).y);
   const wristMinY = Math.min(...wristYs);
   const wristRangeGlobal = Math.max(...wristYs) - wristMinY;
 
@@ -106,14 +121,13 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
   const top = valid[topIdx];
 
   // P2: Takeaway — first frame where wrists have risen ~25% of the way from address to top
-  const addressWristY = (address.landmarks[LEFT_WRIST].y + address.landmarks[RIGHT_WRIST].y) / 2;
-  const topWristY = (top.landmarks[LEFT_WRIST].y + top.landmarks[RIGHT_WRIST].y) / 2;
+  const addressWristY = visibleWristMidpoint(address).y;
+  const topWristY = visibleWristMidpoint(top).y;
   const wristRange = addressWristY - topWristY; // positive because top is higher (lower Y)
   const takeawayThreshold = addressWristY - wristRange * 0.25;
   const takeaway = valid.find((frame) => {
     if (frame.timeSec <= address.timeSec) return false;
-    const wy = (frame.landmarks[LEFT_WRIST].y + frame.landmarks[RIGHT_WRIST].y) / 2;
-    return wy <= takeawayThreshold;
+    return visibleWristMidpoint(frame).y <= takeawayThreshold;
   }) ?? valid[Math.min(1, valid.length - 1)];
 
   // P7: Impact — after top, frame where wrists are closest to hips (shaft parallel to ground moment).
@@ -134,24 +148,33 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
     }
   }
   const afterTop = valid.slice(topIdx, impactEndIdx + 1);
-  const impact = afterTop.reduce(
+
+  // P5: Transition — first frame after top where wrists start descending
+  // (wrist Y increases past the top level, indicating direction reversal).
+  const transitionIdx = (() => {
+    for (let j = topIdx + 1; j <= impactEndIdx; j++) {
+      if (wristYs[j] > topWristY + wristRange * 0.03) return j;
+    }
+    return -1;
+  })();
+  const transition = transitionIdx >= 0 ? valid[transitionIdx] : (afterTop[0] ?? top);
+
+  // P7: Impact — closest wrists-to-hips frame at/after transition. The
+  // search must not start at the top itself: on some camera angles the
+  // top frame's 2D wrist-hip distance is the smallest, which locked
+  // impact onto P4 (downswing 0, tempo nulled) on corpus clips.
+  const impactStartIdx = transitionIdx >= 0 ? transitionIdx : topIdx;
+  const impactCandidates = valid.slice(impactStartIdx, impactEndIdx + 1);
+  const impact = impactCandidates.reduce(
     (best, frame) => {
-      const wrists = midpoint(frame.landmarks[LEFT_WRIST], frame.landmarks[RIGHT_WRIST]);
+      const wrists = visibleWristMidpoint(frame);
       const hips = midpoint(frame.landmarks[LEFT_HIP], frame.landmarks[RIGHT_HIP]);
-      const bestWrists = midpoint(best.landmarks[LEFT_WRIST], best.landmarks[RIGHT_WRIST]);
+      const bestWrists = visibleWristMidpoint(best);
       const bestHips = midpoint(best.landmarks[LEFT_HIP], best.landmarks[RIGHT_HIP]);
       return distance(wrists, hips) < distance(bestWrists, bestHips) ? frame : best;
     },
-    afterTop[0] ?? top,
+    impactCandidates[0] ?? top,
   );
-
-  // P5: Transition — frame right after top where wrists start descending (first frame after top
-  // where wrist Y increases relative to top, indicating direction reversal)
-  const transition = valid.find((frame) => {
-    if (frame.timeSec <= top.timeSec) return false;
-    const wy = (frame.landmarks[LEFT_WRIST].y + frame.landmarks[RIGHT_WRIST].y) / 2;
-    return wy > topWristY + wristRange * 0.03;
-  }) ?? afterTop[0] ?? top;
 
   const finish = closestPoseFrame(
     valid.slice(0, impactEndIdx + 1),

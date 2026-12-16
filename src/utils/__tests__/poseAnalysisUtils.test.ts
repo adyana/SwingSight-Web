@@ -470,6 +470,49 @@ describe('first-swing windowed phase detection', () => {
     expect(phases.find((p) => p.id === 'P4')?.timeSec).toBeCloseTo(0.5, 5);
   });
 
+  it('detects phases when only one wrist is visible (far-wrist occlusion)', () => {
+    // Corpus finding (2026-12-16): on several DTL clips the far wrist
+    // reports visibility ~0.1-0.3 in every frame while the near wrist
+    // tracks at 0.7+. Requiring both wrists discarded all frames.
+    const ys = [0.72, 0.55, 0.3, 0.45, 0.58, 0.4];
+    const frames = ys.map((y, i) =>
+      makeFrame(i * 0.1, {
+        [LEFT_WRIST]: { x: 0.48, y, visibility: 0.15 },
+        [RIGHT_WRIST]: { x: 0.52, y, visibility: 0.9 },
+        [LEFT_HIP]: { x: 0.45, y: 0.55 },
+        [RIGHT_HIP]: { x: 0.55, y: 0.55 },
+      }),
+    );
+    const phases = detectPhases(frames, 0.5);
+    expect(phases).toHaveLength(6);
+    expect(phases.find((p) => p.id === 'P4')?.timeSec).toBeCloseTo(0.2, 5);
+  });
+
+  it('does not lock impact onto the top frame itself', () => {
+    // Corpus finding (2026-12-16): on some angles the top frame has the
+    // smallest 2D wrist-hip distance, giving downswing 0. Impact search
+    // must start at transition (wrists descending), not at the top.
+    const mk = (t: number, wy: number, wx: number) =>
+      makeFrame(t, {
+        [LEFT_WRIST]: { x: wx, y: wy },
+        [RIGHT_WRIST]: { x: wx + 0.04, y: wy },
+        [LEFT_HIP]: { x: 0.45, y: 0.55 },
+        [RIGHT_HIP]: { x: 0.55, y: 0.55 },
+      });
+    const frames = [
+      mk(0.0, 0.8, 0.48),
+      mk(0.15, 0.78, 0.48),
+      mk(0.3, 0.52, 0.48), // top: wrist-hip distance 0.03 (legacy winner)
+      mk(0.5, 0.62, 0.48), // transition (descending)
+      mk(0.7, 0.5, 0.5), //   impact: distance 0.05
+      mk(1.0, 0.4, 0.48),
+      mk(1.2, 0.45, 0.48),
+    ];
+    const phases = detectPhases(frames, 1.2);
+    expect(phases.find((p) => p.id === 'P4')?.timeSec).toBeCloseTo(0.3, 5);
+    expect(phases.find((p) => p.id === 'P7')?.timeSec).toBeCloseTo(0.7, 5);
+  });
+
   it('falls back to legacy global behaviour when no swing pattern exists', () => {
     // Hands rise monotonically — no interior top. Legacy semantics kept:
     // P1 is the first frame, P4 the global wrist-Y minimum (last frame).

@@ -66,6 +66,8 @@ export interface SwingAnalysisResult {
   phases: DetectedSwingPhase[];
   metrics: SwingAnalysisMetrics;
   quality: AnalysisQuality;
+  /** Source footage frame rate when the user marks the clip slow-motion (e.g. 120/240). */
+  sourceFps?: number;
 }
 
 export interface PersistedSwingSession {

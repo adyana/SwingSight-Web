@@ -24,11 +24,24 @@ const VIDEOS = [
   { id: 'kanagawa', file: path.join(VIDEO_DIR, 'kanagawa.webm'), angle: 'elevated rear, golfer ~25% frame height' },
   { id: 'man-practice', file: path.join(VIDEO_DIR, 'man-practice.webm'), angle: 'wide, golfer ~15% frame height' },
 ];
+// Optional L1 corpus: EXTRA_VIDEO_DIR adds every other .mp4/.webm in that
+// directory as a case (e.g. the Pexels clips fetched by fetch-corpus.mjs).
+const EXTRA_DIR = process.env.EXTRA_VIDEO_DIR;
+if (EXTRA_DIR && fs.existsSync(EXTRA_DIR)) {
+  const known = new Set(VIDEOS.map((v) => path.basename(v.file)));
+  for (const name of fs.readdirSync(EXTRA_DIR).sort()) {
+    if (!/\.(mp4|webm)$/i.test(name) || known.has(name)) continue;
+    VIDEOS.push({ id: name.replace(/\.(mp4|webm)$/i, ''), file: path.join(EXTRA_DIR, name), angle: 'corpus extra (see docs/CORPUS.md)' });
+  }
+}
 const results = { startedAt: new Date().toISOString(), base: BASE, cases: [], consoleErrors: [], pageErrors: [] };
 
 fs.mkdirSync(path.join(OUT, 'screenshots'), { recursive: true });
 fs.mkdirSync(path.join(OUT, 'exports'), { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=swiftshader'] });
+// --run-all-compositor-stages-before-draw is required for
+// requestVideoFrameCallback to fire continuously in headless Chrome
+// (the L1 playback-capture pipeline depends on presented frames).
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=swiftshader', '--run-all-compositor-stages-before-draw'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, acceptDownloads: true });
 const page = await context.newPage();
 page.on('console', (msg) => { if (msg.type() === 'error') results.consoleErrors.push(msg.text().slice(0, 300)); });
@@ -80,12 +93,23 @@ for (const video of videosToRun) {
     const saved = page.locator('text=Pose analysis saved locally').first();
     const errorBanner = page.locator('text=Unable to decode').first();
     const tooLong = page.locator('text=Use one swing between').first();
+    const preflight = page.locator('#preflight-warning').first();
     await Promise.race([
       saved.waitFor({ timeout: 300000 }),
       errorBanner.waitFor({ timeout: 300000 }).catch(() => {}),
       tooLong.waitFor({ timeout: 300000 }).catch(() => {}),
+      preflight.waitFor({ timeout: 300000 }).catch(() => {}),
       page.waitForTimeout(300000),
     ]).catch((e) => { c.waitError = String(e).slice(0, 200); });
+    // L1 preflight: warned clips pause for the user's decision — record
+    // the verdict, then proceed exactly as a user clicking Analyse anyway.
+    if ((await preflight.count()) > 0 && (await preflight.isVisible().catch(() => false))) {
+      c.preflightWarning = (await preflight.innerText().catch(() => '')).slice(0, 400);
+      await page.click('#btn-preflight-proceed');
+      await saved.waitFor({ timeout: 300000 }).catch((e) => { c.waitError = String(e).slice(0, 200); });
+    } else {
+      c.preflightWarning = null;
+    }
     c.analysisWallSec = Math.round((Date.now() - t0) / 1000);
     c.savedPanelVisible = (await saved.count()) > 0 && await saved.isVisible().catch(() => false);
     const bodyText = await page.locator('body').innerText();

@@ -21,6 +21,7 @@ import { MetricConfidenceLabels } from '../biomechanics/MetricConfidenceLabels';
 import { SkeletonOverlay } from './SkeletonOverlay';
 import type { DetectedSwingPhase } from '../../types/swingAnalysis';
 import { calculateMetrics } from '../../utils/poseAnalysisUtils';
+import type { PreflightVerdict } from '../../utils/preflight';
 
 export interface RestoredSession {
   session: PersistedSwingSession;
@@ -59,7 +60,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   // When a video is pushed in from the main-page header, auto-run the
   // swing-analysis engine as soon as the video metadata is available.
   const pendingAutoRunRef = useRef(false);
-  const { analyze, cancel, isAnalyzing, progress } = useVideoPoseAnalysis();
+  const { analyze, preflight, cancel, isAnalyzing, isPreflighting, progress } = useVideoPoseAnalysis();
 
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -86,12 +87,16 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   const [editablePhases, setEditablePhases] = useState<DetectedSwingPhase[]>([]);
   const [originalPhases, setOriginalPhases] = useState<DetectedSwingPhase[]>([]);
   const [previewTime, setPreviewTime] = useState<number | null>(null);
+  /** User-marked slow-motion source rate (0 = normal speed / unknown). */
+  const [sourceFps, setSourceFps] = useState(0);
+  const [preflightWarning, setPreflightWarning] = useState<PreflightVerdict | null>(null);
 
   const replaceUploadedVideo = (url: string | null, blob: Blob | File | null = null) => {
     if (uploadedUrlRef.current) URL.revokeObjectURL(uploadedUrlRef.current);
     uploadedUrlRef.current = url;
     uploadedBlobRef.current = blob;
     setUploadedVideoUrl(url);
+    setPreflightWarning(null);
   };
 
   // Consume a video file pushed in from the main-page header Upload button and
@@ -189,7 +194,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     }
   };
 
-  const runAnalysisWithDuration = async (durationOverride?: number) => {
+  const runAnalysisWithDuration = async (durationOverride?: number, bypassPreflight = false) => {
     const video = videoRef.current;
     const dur = durationOverride ?? videoDuration;
     const trimEnd = durationOverride ?? trimEndSec;
@@ -199,14 +204,25 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       setAnalysisError('Choose a valid swing video before analyzing.');
       return;
     }
+    // L1 preflight: a fast framing/exposure check first. Good clips proceed
+    // straight to analysis; warned clips pause for the user's decision.
+    if (!bypassPreflight) {
+      const verdict = await preflight({ video, trimStartSec: trimStart, trimEndSec: trimEnd });
+      if (verdict && verdict.tier !== 'pass') {
+        setPreflightWarning(verdict);
+        return;
+      }
+    }
     try {
       setAnalysisError(null);
+      setPreflightWarning(null);
       const result = await analyze({
         video,
         source: analysisSource,
         perspective: viewAngle,
         trimStartSec: trimStart,
         trimEndSec: trimEnd,
+        sourceFps: sourceFps || undefined,
       });
       setAnalysisResult(result);
       setEditablePhases([...result.phases]);
@@ -610,6 +626,21 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             </button>
           </div>
 
+          <label className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+            Footage
+            <select
+              id="select-source-fps"
+              value={sourceFps}
+              onChange={(e) => setSourceFps(Number(e.target.value))}
+              className="bg-slate-950/80 border border-slate-800 rounded px-1.5 py-1 text-xs text-slate-200"
+              title="Mark slow-motion footage (tempo ratio is unaffected)"
+            >
+              <option value={0}>Normal</option>
+              <option value={120}>120 fps slow-mo</option>
+              <option value={240}>240 fps slow-mo</option>
+            </select>
+          </label>
+
           {!isCameraActive ? (
             <button id="btn-start-webcam" onClick={startCamera} className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs font-mono rounded-lg transition-all">
               <Camera className="w-3.5 h-3.5" /> Record Live
@@ -650,6 +681,13 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             videoElement={videoRef.current}
             show={showSkeleton}
           />
+        )}
+
+        {/* Static framing guide for live webcam (L1 preflight scope v1) */}
+        {isCameraActive && !uploadedVideoUrl && (
+          <div className="absolute inset-x-[18%] inset-y-[8%] z-10 border-2 border-dashed border-emerald-400/70 rounded-lg pointer-events-none flex items-start justify-center">
+            <span className="mt-1 bg-slate-950/70 px-2 py-0.5 rounded text-[10px] font-mono text-emerald-300">Full body inside this box</span>
+          </div>
         )}
 
         {/* Countdown Overlay */}
@@ -703,8 +741,23 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       {uploadedVideoUrl && <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 flex flex-col gap-2">
         <div className="flex items-center justify-between text-xs"><span className="text-slate-300 truncate">{uploadedFileName}</span><span className="text-emerald-400 font-mono">{videoDuration.toFixed(1)}s</span></div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] text-slate-400"><label>Trim start {trimStartSec.toFixed(1)}s<input type="range" min="0" max={videoDuration} step="0.1" value={trimStartSec} onChange={(event) => setTrimStartSec(Math.min(Number(event.target.value), trimEndSec - .5))} className="w-full accent-emerald-500" /></label><label>Trim end {trimEndSec.toFixed(1)}s<input type="range" min="0" max={videoDuration} step="0.1" value={trimEndSec} onChange={(event) => setTrimEndSec(Math.max(Number(event.target.value), trimStartSec + .5))} className="w-full accent-emerald-500" /></label></div>
-        {isAnalyzing ? <button onClick={cancel} className="py-2 rounded bg-amber-400 text-slate-950 font-bold text-xs font-mono">Cancel analysis · {Math.round(progress * 100)}%</button> : <button onClick={() => void runAnalysis()} disabled={Boolean(analysisError)} className="flex justify-center items-center gap-1.5 py-2 rounded bg-emerald-500 disabled:opacity-50 text-slate-950 font-bold text-xs font-mono"><Sparkles className="w-3.5 h-3.5" />Analyze swing</button>}
+        {isAnalyzing ? <button onClick={cancel} className="py-2 rounded bg-amber-400 text-slate-950 font-bold text-xs font-mono">Cancel analysis · {Math.round(progress * 100)}%</button> : <button onClick={() => void runAnalysis()} disabled={Boolean(analysisError) || isPreflighting} className="flex justify-center items-center gap-1.5 py-2 rounded bg-emerald-500 disabled:opacity-50 text-slate-950 font-bold text-xs font-mono"><Sparkles className="w-3.5 h-3.5" />{isPreflighting ? 'Checking framing…' : 'Analyze swing'}</button>}
       </div>}
+      {preflightWarning && (
+        <div id="preflight-warning" role="alert" className={`rounded-lg border p-3 text-xs ${preflightWarning.tier === 'strong-warn' ? 'border-red-500/40 bg-red-500/10 text-red-200' : 'border-amber-500/40 bg-amber-500/10 text-amber-200'}`}>
+          <div className="flex gap-2 items-start">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="font-bold font-mono uppercase tracking-wide">Before you analyse — framing check</p>
+              {preflightWarning.messages.map((m) => <p key={m} className="mt-1">{m}</p>)}
+              <div className="flex gap-2 mt-2">
+                <button id="btn-preflight-proceed" onClick={() => void runAnalysisWithDuration(undefined, true)} className="px-2.5 py-1 rounded bg-slate-200 text-slate-950 font-bold font-mono">Analyse anyway</button>
+                <button id="btn-preflight-dismiss" onClick={() => setPreflightWarning(null)} className="px-2.5 py-1 rounded border border-current font-mono">Not now</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {analysisError && <div className="flex gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-200"><AlertCircle className="w-4 h-4 shrink-0" />{analysisError}</div>}
       {analysisResult && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
@@ -731,6 +784,9 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             <span>Head-movement proxy: {analysisResult.metrics.headMovementProxy ?? '—'}</span>
             <span>Tempo estimate: {analysisResult.metrics.tempoRatio ?? '—'}:1</span>
           </div>
+          {analysisResult.sourceFps ? (
+            <p className="text-slate-400 mt-2">Slow-motion footage ({analysisResult.sourceFps} fps) — timings play back slow; tempo ratio is unaffected.</p>
+          ) : null}
           {analysisResult.quality.messages.map((message) => (
             <p key={message} className="text-slate-400 mt-2">• {message}</p>
           ))}
