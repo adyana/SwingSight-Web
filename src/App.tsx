@@ -295,7 +295,7 @@ export default function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight text-white font-sans">
-                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v0.1.0</span>
+                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v1.0.0</span>
               </h1>
             </div>
             <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">
