@@ -151,7 +151,7 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
           <div className="flex items-center gap-2">
             <Sliders className="w-3.5 h-3.5 text-emerald-400" />
             <h3 className="text-xs font-bold text-slate-200 uppercase tracking-widest font-mono">
-              Launch Delivery & Aerodynamics Modeler
+              Delivery Inputs (Entered by You)
             </h3>
           </div>
           <button
@@ -163,6 +163,10 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
             RECALCULATE
           </button>
         </div>
+        <p className="text-[11px] text-slate-400 mb-4 -mt-1">
+          Values you set here drive the simulated flight — they are
+          entered by you, not measured from video.
+        </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* Clubhead Speed Slider */}

@@ -85,14 +85,18 @@ Choose from **13 clubs** organized by category:
 
 Selecting a club automatically sets the default clubhead speed, attack angle, and loft for that club.
 
-### Delivery Sliders
+### Delivery Sliders (entered by you)
+
+You set these values yourself; the flight shown is **estimated from them
+(simulated), not measured** from your video or a launch monitor. Pose
+analysis measures body motion only.
 
 | Parameter | Range | Description |
 |-----------|-------|-------------|
-| **Clubhead Speed** | 40–130 mph | Speed of the club at impact |
-| **Attack Angle** | −10° to +10° | Vertical direction of the clubhead (negative = down, positive = up) |
-| **Swing Path** | −10° to +10° | Horizontal direction (negative = out-to-in, positive = in-to-out) |
-| **Face Angle** | −10° to +10° | Clubface orientation at impact (negative = closed, positive = open) |
+| **Clubhead Speed** | 50–140 mph | Speed of the club at impact (your input) |
+| **Attack Angle** | −8° to +8° | Vertical direction of the clubhead (negative = down, positive = up) |
+| **Swing Path** | −8° to +8° | Horizontal direction (negative = out-to-in, positive = in-to-out) |
+| **Face Angle** | −6° to +6° | Clubface orientation at impact (negative = closed, positive = open) |
 
 ### Environmental Conditions
 

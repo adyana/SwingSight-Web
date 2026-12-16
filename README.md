@@ -2,7 +2,7 @@
 
 # 🏌️ SwingSight Web
 
-**Professional 3D Golf Swing Analyzer & Shot Tracer**
+**3D Golf Swing Analyzer & Simulated Shot Tracer**
 
 *Real-time aerodynamic ball flight simulation · Biomechanics telemetry · Local rule-based coaching*
 
@@ -16,7 +16,7 @@
 
 ## What is SwingSight?
 
-SwingSight is a full-stack web application that provides **broadcast-quality 3D shot tracing**, a **physics-based ball flight engine**, and **AI-powered swing coaching** — all from a single browser tab.
+SwingSight is a browser-based web application that provides **3D shot tracing**, a **physics-based simulated ball flight engine**, and **local rule-based swing coaching** — all from a single browser tab. Your swing video is analysed on your device and never uploaded.
 
 Designed for PGA instructors, golf simulators, and serious players who want actionable data-driven feedback on every swing.
 
@@ -168,7 +168,7 @@ The ball flight simulation uses **numerical integration** (Euler method) with:
 
 ## Testing
 
-The project includes **179 unit tests** across 11 test files (strict typecheck via `npm run lint`; CI runs lint + tests + build + audit):
+The project includes **179 unit tests** across 11 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
 
 ```bash
 npm run test
