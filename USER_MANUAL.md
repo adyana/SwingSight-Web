@@ -420,7 +420,31 @@ Click the **Session History** sub-tab to see saved sessions as cards showing:
 - **Compare**: select two sessions for a side-by-side metric comparison
 - **JSON** (per card): downloads the full session (pose frames, phases, metrics, quality) as a `.json` file
 - **Export CSV** (panel header): downloads all sessions as a metrics spreadsheet (one row per session)
+- **Import JSON** (panel header): loads a session file exported from this app on another device/browser. The video itself is not part of the export, so imported sessions restore analysis data only
 - **Delete**: removes the session and its stored video
+
+The panel header also shows how much local storage your sessions use on
+this device (where the browser reports it).
+
+### Before / After Compare and Progress
+
+Selecting two sessions (**Compare** on each card) shows synced Before/After
+playback: both stored videos play in step by swing progress (address →
+finish of each clip) with skeleton overlays, a scrubber, and a per-metric
+delta table (tempo, spine, backswing/downswing, quality). Sessions whose
+video is not stored on this device (legacy or imported) show the deltas
+without synced playback. With three or more sessions, a **Progress by
+club** dashboard summarizes tempo and quality trends per club (sessions
+saved before club tracking group as “Unknown”); after a coach analysis,
+the Local Coach also offers a dated 7-day practice plan built from its
+drills — tick days off as you practise, then re-analyse and compare.
+
+### Sharing a Result
+
+After an analysis, the recorder panel offers a branded **Share card
+(PNG)** download (quality, tempo, spine and club) and a **Print / PDF
+report** (metrics, phase timings and quality notes). Both are generated
+locally in your browser.
 
 ### Persistence
 

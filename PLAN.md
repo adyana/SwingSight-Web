@@ -269,14 +269,25 @@ instrumented locally for the beta.
 Goal: week-2 reasons to return. Today history is a log with table compare;
 there is no progress view, plan, or share artifact.
 
-- [ ] **Before/After compare (hero feature)** — synced dual-video playback, ghost-skeleton overlay, per-metric deltas (reuses `CompareView` selection model)
-- [ ] **Progress dashboard** — per-club trends over time from stored sessions: tempo consistency, analysis quality %, dispersion tightening
-- [ ] **Practice plan** — coach drills become a dated 7-day plan with done-state persisted locally and a one-tap "re-test" that reopens the same drill framing
-- [ ] **Share card + PDF report** — branded PNG/clip (skeleton + quality + headline metric) for WhatsApp/coach/social; clean PDF for lessons (growth loop, not raw JSON)
-- [ ] **Cross-device import** — import a session JSON exported from Android/Web (shapes already compatible); storage-quota visibility + per-session delete already exist — surface usage
+- [x] **Before/After compare (hero feature)** — synced dual-video playback aligned by swing progress (P1→P8 span per clip, drift-corrected follower), skeleton overlay per pane, per-metric deltas (`src/utils/beforeAfter.ts`, `BeforeAfterCompare.tsx`); reuses the existing 2-session selection. Sessions without a stored video (legacy/imported) show a note and keep the delta table
+- [x] **Progress dashboard** — per-club trends from stored sessions (tempo first→latest + delta, latest quality, tempo sparkline; `src/utils/progress.ts`). New sessions record `clubShortName` (optional field, backward-compatible); legacy sessions group as Unknown. Dispersion tightening is *not* included — sessions store no shot telemetry, so no honest dispersion series exists yet
+- [x] **Practice plan** — coach drills rotated over a dated 7-day plan in the Local Coach with done-state persisted in localStorage (`src/utils/practicePlan.ts`); plan text points users to re-analyse + Before/After compare as the re-test loop. One-tap camera re-test framing deferred (no cross-tab action exists yet)
+- [x] **Share card + PDF report** — zero-dependency canvas PNG share card (quality/tempo/spine/club, `src/utils/shareReport.ts`) and a print-window HTML report (browser Save-as-PDF) with phases, metrics, quality notes and the simulated-flight disclaimer. Escaping covered by tests
+- [x] **Cross-device import + quota visibility** — Import JSON validates shape, assigns a fresh id, preserves createdAt/club (`src/utils/sessionImport.ts`); imported sessions restore analysis only (video not embedded in exports — documented in UI tooltip/manual). Local storage usage vs quota shown in Session History via `navigator.storage.estimate()`
 
 **Exit gate:** a user can complete before → drill plan → after in-app with no
 manual steps beyond filming; a shared artifact demonstrably opens the sample/demo flow.
+
+> **Status 2026-12-16 (L3 close-out):** browser probe (system Chrome,
+> headless) verified end-to-end: sample analysis → share-card PNG
+> downloaded (638KB) → two uploads → progress dashboard renders →
+> Before/After play button enabled and scrubber advances under playback
+> (139/1000 after 4s) → practice plan shows 7 days and persists a tick →
+> session export (340KB) re-imports as a new card (1→2). No page errors.
+> The "shared artifact opens the sample/demo flow" half of the gate is
+> **partially met**: the card is branded and downloadable, but it carries
+> no link/QR back — a landing URL only exists at L4. Recorded openly
+> rather than claimed.
 
 ### L4 — Public beta launch (a gate, not a feature phase)
 

@@ -78,6 +78,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PWA install/offline deferred by decision (stability over pre-launch
   surface); revisit in L3/L4.
 
+### L3 retention: Before/After, progress, practice plan, sharing (2026-12-16)
+
+- **Before/After compare:** synced dual-video playback aligned by swing
+  progress (P1→P8 span) with per-pane skeleton overlays, drift correction
+  and a per-metric delta table, reusing the two-session selection.
+- **Progress dashboard:** per-club tempo/quality trends with sparklines
+  from stored sessions; new sessions record `clubShortName` (optional,
+  backward-compatible — legacy sessions group as Unknown).
+- **Practice plan:** coach drills rotated over a dated 7-day plan in the
+  Local Coach, done-state persisted locally.
+- **Sharing:** zero-dependency canvas PNG share card and a print-window
+  PDF report (metrics, phases, quality notes, simulated-flight disclaimer).
+- **Cross-device import:** validated session-JSON import (fresh id,
+  analysis-only restore) plus local storage usage/quota display in
+  Session History.
+
 ## [0.1.0] - 2026-12-15
 
 ### Web-first fix program (Android frozen; local-only data; local-rules coaching)

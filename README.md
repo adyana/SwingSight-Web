@@ -168,7 +168,7 @@ The ball flight simulation uses **numerical integration** (Euler method) with:
 
 ## Testing
 
-The project includes **203 unit tests** across 13 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
+The project includes **217 unit tests** across 14 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
 
 ```bash
 npm run test
@@ -181,6 +181,7 @@ npm run test
 | Pose Analysis | 45 | Phase detection (first-swing windowing, visible-wrist signal), metrics calculation (spine-from-vertical, P1 frame), edge cases |
 | Capture Preflight | 11 | Framing fraction, image stats (luminance/blur), verdict tiers |
 | Funnel + Capabilities | 7 | Local-only activation counters, browser capability assessment |
+| Retention Utils | 14 | Before/After alignment + deltas, club trends, practice plan, share/report escaping, session import validation |
 | Server API | 3 | Health check, JSON 404 for removed AI endpoints |
 | Session Store | 8 | IndexedDB CRUD incl. stored video blobs |
 | Skeleton Overlay | 15 | Canvas rendering, pose data display |
