@@ -28,6 +28,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   knowingly differ. Audit currently reports 0 high/critical and
   1 moderate transitive (`semver` ReDoS) — fix rides the build update.
 
+### L1 detector v1: first-swing windowing (2026-12-16)
+
+- Phase detection now windows the first complete swing instead of taking
+  the global wrist-Y minimum over the whole clip, which locked the top
+  onto a previous swing's finish or a later swing. Impact/finish search
+  is bounded to that swing; legacy behaviour is the fallback when no
+  swing pattern is found. Original tempo gate unchanged.
+- Real-video re-run (same 3 clips as 2026-12-15): Suvichaya tempo 2.56
+  and man-practice 1.49 now reported (both previously gated `—`);
+  Kanagawa remains correctly gated on its weak elevated-rear wrist-Y
+  signal. Analysis wall time unchanged (39–76 s) pending the Worker item.
+- Manual updated (first-swing behaviour + tips) and DOCX twin regenerated.
+
 ## [0.1.0] - 2026-12-15
 
 ### Web-first fix program (Android frozen; local-only data; local-rules coaching)

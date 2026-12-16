@@ -372,7 +372,7 @@ Coaching is a deterministic local rule engine (`coachRules.ts`): the same shot a
 | **Tempo Ratio** | Measured backswing:downswing timing (shown only when the detected phases are plausible) |
 
 > **Tips for good analysis** (validated on real swing videos, Dec 2026):
-> - **One swing per clip**, trimmed to just that swing — multiple swings confuse phase detection (tempo then shows as — until you correct phases manually).
+> - **One swing per clip**, trimmed to just that swing, works best — phase detection windows the **first complete swing** in the clip, so if you want a later swing analysed, trim to it (or drag the phase markers to correct them).
 > - **Fill the frame**: your full body should occupy at least ~half the frame height. Tiny subjects track intermittently and metrics are suppressed.
 > - **Side view (DTL)** reads spine/tempo best; face-on shoulders/tilt read best from the front. Rear/elevated views under-read spine tilt.
 > - Portrait phone videos analyse from the full frame, but the preview centre-crops — the skeleton overlay is the reliable visual reference.
@@ -429,7 +429,7 @@ Sessions persist in IndexedDB on this device/browser profile. Clearing site data
 
 ### Pose Quality Messages
 
-If you see *"Pose was not found in enough sampled frames…"* the golfer was too small/occluded for reliable tracking: metrics that cannot be estimated plausibly are shown as **—** instead of guesses. Re-shoot closer with your full body in frame. Tempo likewise shows **—** when detected phase timings are implausible (often multi-swing clips in slow motion) — trim to one swing or drag the phase markers to correct them.
+If you see *"Pose was not found in enough sampled frames…"* the golfer was too small/occluded for reliable tracking: metrics that cannot be estimated plausibly are shown as **—** instead of guesses. Re-shoot closer with your full body in frame. Tempo likewise shows **—** when detected phase timings are implausible — trim to the one swing you want analysed (detection windows the first complete swing) or drag the phase markers to correct them.
 
 ### Local-Only Data
 
