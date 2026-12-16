@@ -10,6 +10,9 @@ const mockDelete = vi.fn();
 vi.mock('../../../utils/swingSessionStore', () => ({
   loadSwingSessions: (...args: unknown[]) => mockLoad(...args),
   deleteSwingSession: (...args: unknown[]) => mockDelete(...args),
+  // L3 additions used by BeforeAfterCompare / import: no stored videos in tests.
+  loadSwingVideo: async () => null,
+  saveSwingSession: async () => {},
 }));
 
 function makeAnalysis(overrides: Partial<SwingAnalysisResult> = {}): SwingAnalysisResult {
@@ -182,10 +185,11 @@ describe('SessionHistoryPanel', () => {
     fireEvent.click(document.getElementById('btn-compare-sb')!);
     expect(screen.getByText('Comparison')).toBeTruthy();
     expect(screen.getByText('Tempo')).toBeTruthy();
-    expect(screen.getByText('2.1')).toBeTruthy();
-    expect(screen.getByText('3.2')).toBeTruthy();
-    expect(screen.getByText('30.0°')).toBeTruthy();
-    expect(screen.getByText('34.5°')).toBeTruthy();
+    // Values now appear in both the metric table and the L3 delta table.
+    expect(screen.getAllByText('2.1').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('3.2').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('30.0°').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('34.5°').length).toBeGreaterThanOrEqual(1);
   });
 
   it('clear button closes the comparison', async () => {

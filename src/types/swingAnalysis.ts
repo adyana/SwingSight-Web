@@ -77,4 +77,6 @@ export interface PersistedSwingSession {
   perspective: SwingPerspective;
   fileName: string;
   analysis: SwingAnalysisResult;
+  /** Club short name at save time (e.g. "7I"); absent on legacy/imported-older sessions. */
+  clubShortName?: string;
 }

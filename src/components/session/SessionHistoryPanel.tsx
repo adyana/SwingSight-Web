@@ -20,7 +20,12 @@ import type { PersistedSwingSession } from '../../types/swingAnalysis';
 import {
   loadSwingSessions,
   deleteSwingSession,
+  saveSwingSession,
 } from '../../utils/swingSessionStore';
+import { parseImportedSession } from '../../utils/sessionImport';
+import { formatBytes } from '../../utils/progress';
+import { BeforeAfterCompare } from './BeforeAfterCompare';
+import { ProgressDashboard } from './ProgressDashboard';
 
 interface SessionHistoryPanelProps {
   /** Called when user wants to reopen a session — the full persisted session
@@ -141,6 +146,30 @@ export const SessionHistoryPanel: React.FC<SessionHistoryPanelProps> = ({ onReop
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [compareSelection, setCompareSelection] = useState<PersistedSwingSession[]>([]);
+  const [quota, setQuota] = useState<{ usage: number; quota?: number } | null>(null);
+  const importInputRef = React.useRef<HTMLInputElement>(null);
+
+  const refreshQuota = useCallback(async () => {
+    try {
+      if (navigator.storage?.estimate) {
+        const est = await navigator.storage.estimate();
+        setQuota({ usage: est.usage ?? 0, quota: est.quota });
+      }
+    } catch { /* quota is informational only */ }
+  }, []);
+
+  useEffect(() => { void refreshQuota(); }, [sessions, refreshQuota]);
+
+  const handleImportFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const session = parseImportedSession(text);
+      await saveSwingSession(session);
+      await fetchSessions();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not import that session.');
+    }
+  };
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
@@ -238,6 +267,26 @@ export const SessionHistoryPanel: React.FC<SessionHistoryPanelProps> = ({ onReop
             Export CSV
           </button>
           <button
+            id="btn-import-session"
+            onClick={() => importInputRef.current?.click()}
+            className="flex items-center gap-1 px-2 py-1 text-xs font-mono text-slate-400 hover:text-emerald-400 transition-colors"
+            title="Import a session JSON exported from this app on another device (analysis only; video stays on the origin device)"
+          >
+            <Upload className="w-3 h-3" />
+            Import JSON
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void handleImportFile(file);
+            }}
+          />
+          <button
             id="btn-refresh-sessions"
             onClick={fetchSessions}
             className="flex items-center gap-1 px-2 py-1 text-xs font-mono text-slate-400 hover:text-emerald-400 transition-colors"
@@ -256,6 +305,14 @@ export const SessionHistoryPanel: React.FC<SessionHistoryPanelProps> = ({ onReop
         </div>
       )}
 
+
+      {quota && (
+        <p className="text-[10px] font-mono text-slate-500 -mt-2">
+          Stored locally on this device: ~{formatBytes(quota.usage)}{quota.quota ? ` of ${formatBytes(quota.quota)}` : ''}. Export sessions to back them up.
+        </p>
+      )}
+
+      {sessions.length >= 3 && <ProgressDashboard sessions={sessions} />}
 
       {/* Session cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -372,6 +429,15 @@ export const SessionHistoryPanel: React.FC<SessionHistoryPanelProps> = ({ onReop
           );
         })}
       </div>
+
+      {/* Before/After synced playback (L3 hero) */}
+      {compareSelection.length === 2 && (
+        <BeforeAfterCompare
+          a={compareSelection[0]}
+          b={compareSelection[1]}
+          onClear={() => setCompareSelection([])}
+        />
+      )}
 
       {/* Comparison view */}
       {compareSelection.length === 2 ? (

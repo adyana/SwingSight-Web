@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShotTelemetry, CoachAnalysisResult, CaddyRecommendation } from '../../types/golf';
 import type { SwingAnalysisResult } from '../../types/swingAnalysis';
 import { buildLocalAnalysis, buildCaddyRecommendation } from '../../utils/coachRules';
+import { buildPracticePlan, isoDate, loadDoneDays, setDayDone } from '../../utils/practicePlan';
 import { Sparkles, Award, Dumbbell, Compass, AlertTriangle, CheckCircle2, RefreshCw, ScanEye } from 'lucide-react';
 
 interface LocalCoachProps {
@@ -24,6 +25,13 @@ export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) =>
   const [windDir, setWindDir] = useState('Headwind & Left-to-Right');
   const [elevationFt, setElevationFt] = useState(15);
   const [caddyRec, setCaddyRec] = useState<CaddyRecommendation | null>(null);
+  const [doneDays, setDoneDays] = useState<Set<string>>(() => {
+    try { return loadDoneDays(); } catch { return new Set(); }
+  });
+
+  const togglePlanDay = (date: string, done: boolean) => {
+    setDoneDays(setDayDone(date, done));
+  };
 
   const analyzeShot = () => {
     setAnalysis(buildLocalAnalysis(shot, poseAnalysis));
@@ -195,6 +203,30 @@ export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) =>
                     </div>
                   ))}
                 </div>
+              </div>
+
+              {/* 7-day practice plan derived from the drills above (L3) */}
+              <div id="practice-plan" className="bg-slate-950/60 rounded-xl p-3 border border-emerald-500/30 flex flex-col gap-2">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">
+                  <Dumbbell className="w-3.5 h-3.5 text-emerald-400" />
+                  Your next 7 days — tick each day off as you practise
+                </div>
+                {buildPracticePlan(analysis.drills ?? [], isoDate(new Date())).map((day) => (
+                  <label key={day.date} className="flex items-center gap-2 text-xs text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={doneDays.has(day.date)}
+                      onChange={(e) => togglePlanDay(day.date, e.target.checked)}
+                      className="accent-emerald-500"
+                    />
+                    <span className="font-mono text-slate-500">{day.date}</span>
+                    <span className="font-bold text-white">{day.drill.name}</span>
+                    <span className="text-slate-500">({day.drill.focus})</span>
+                  </label>
+                ))}
+                <p className="text-[10px] text-slate-500">
+                  Re-analyse a swing after a few days and compare it in Session History (Before/After) to see if the drill worked.
+                </p>
               </div>
             </div>
           )}

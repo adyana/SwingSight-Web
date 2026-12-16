@@ -24,6 +24,41 @@ import { calculateMetrics } from '../../utils/poseAnalysisUtils';
 import type { PreflightVerdict } from '../../utils/preflight';
 import { recordFunnelEvent } from '../../utils/funnel';
 import { probeBrowserCapabilities } from '../../utils/capability';
+import { shareCardLines, openReportWindow } from '../../utils/shareReport';
+
+/** Render + download a branded share-card PNG (zero-dependency canvas). */
+function downloadShareCard(result: SwingAnalysisResult, clubLabel?: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 630;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const grad = ctx.createLinearGradient(0, 0, 1200, 630);
+  grad.addColorStop(0, '#022c22');
+  grad.addColorStop(1, '#0f172a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1200, 630);
+  ctx.fillStyle = '#34d399';
+  ctx.font = 'bold 54px system-ui, sans-serif';
+  ctx.fillText('SwingSight', 64, 110);
+  ctx.font = '30px system-ui, sans-serif';
+  ctx.fillStyle = '#e2e8f0';
+  shareCardLines(result, clubLabel).forEach((line, i) => {
+    ctx.fillText(line, 64, 210 + i * 52);
+  });
+  ctx.font = '22px system-ui, sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('Video-derived swing estimates · simulated flight · swingsight', 64, 580);
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'swingsight-share.png';
+    a.click();
+    URL.revokeObjectURL(url);
+  }, 'image/png');
+}
 
 export interface RestoredSession {
   session: PersistedSwingSession;
@@ -282,6 +317,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
           perspective: viewAngle,
           fileName: uploadedFileName || 'Recorded swing.webm',
           analysis: result,
+          clubShortName: shot.club.shortName,
         },
         uploadedBlobRef.current ?? undefined,
       );
@@ -863,6 +899,33 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
           {analysisResult.quality.messages.map((message) => (
             <p key={message} className="text-slate-400 mt-2">• {message}</p>
           ))}
+          <div className="flex gap-2 mt-3">
+            <button
+              id="btn-share-card"
+              onClick={() => downloadShareCard(analysisResult, shot.club.shortName)}
+              className="px-2.5 py-1 rounded bg-slate-200 text-slate-950 font-bold font-mono text-[11px]"
+            >
+              Share card (PNG)
+            </button>
+            <button
+              id="btn-share-pdf"
+              onClick={() => {
+                const ok = openReportWindow({
+                  id: analysisResult.id,
+                  createdAt: analysisResult.createdAt,
+                  source: analysisResult.source,
+                  perspective: analysisResult.perspective,
+                  fileName: uploadedFileName || 'Recorded swing.webm',
+                  analysis: analysisResult,
+                  clubShortName: shot.club.shortName,
+                });
+                if (!ok) setAnalysisError('Popup blocked — allow popups to open the PDF report.');
+              }}
+              className="px-2.5 py-1 rounded border border-slate-500 text-slate-200 font-mono text-[11px]"
+            >
+              Print / PDF report
+            </button>
+          </div>
         </div>
       )}
 
