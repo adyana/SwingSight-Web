@@ -41,6 +41,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signal. Analysis wall time unchanged (39–76 s) pending the Worker item.
 - Manual updated (first-swing behaviour + tips) and DOCX twin regenerated.
 
+### L1 completion: preflight, playback capture, corpus (2026-12-16)
+
+- **Capture preflight** before full analysis: framing fraction, darkness
+  and blur checks from a ~10-frame sample; good clips proceed directly,
+  warned clips pause with an Analyse-anyway override. Webcam gets a
+  static framing-guide overlay.
+- **Playback-capture pipeline** replaces per-frame seeking (profiling:
+  seeks were 65–70% of wall time): `requestVideoFrameCallback` capture at
+  1.25–2.5× with VIDEO-mode detection, seek loop as fallback. A Worker
+  IMAGE-mode prototype measured slower and was removed. Harness wall
+  (headless, incl. page load/preflight) fell to a 24s median.
+- **Detector robustness from corpus evidence:** phase signal now uses the
+  best-visible wrist (far-wrist occlusion discarded every frame on several
+  clips), and impact search starts at transition instead of the top frame
+  (downswing-0 locks). Tempo now reported on 6/7 corpus clips (86%).
+- **Slow-motion labelling:** Normal/120/240 fps Footage toggle stored on
+  the session (`sourceFps`) and shown in the analysis panel.
+- **Corpus:** 3 Commons anchors + 4 Pexels clips, manifest in
+  `docs/CORPUS.md`, fetch script `scripts/fetch-corpus.mjs`; harness
+  gained extra-dir corpus mode and preflight handling. Full evidence in
+  `docs/VALIDATION-L1-2026-12-16.md` (+ DOCX twin). Wall-time <15s gate
+  remains provisional pending real-device measurement at L4 (see report).
+
 ## [0.1.0] - 2026-12-15
 
 ### Web-first fix program (Android frozen; local-only data; local-rules coaching)

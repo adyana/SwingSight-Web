@@ -221,19 +221,23 @@ nobody abandons. Evidence: tempo gated to `—` on both good validation
 clips and analysis took 41–62 s/clip (`docs/VALIDATION-2026-12-15.md`).
 
 - [x] **Windowed first-swing phase detector (v1)** — replace global wrist-max P4 lock with a first-swing window in `detectPhases`: first prominent wrist rise (local wrist-Y minimum ≥35% of clip range above its preceding trough) defines address→top; impact/finish search is bounded to that swing (ends when followthrough lifts wrists ≥35% of range from their post-top low). No pattern → legacy fallback. Synthetic regression tests added (prev-finish-at-start, higher later swing, waggle, fallback). Real-video re-run 2026-12-16 (`scripts/validate-videos.mjs`, same 3 Commons clips/trim as Dec 15): Suvichaya tempo **2.56** (was gated `—`, garbage 0.55), man-practice tempo **1.49** (was gated `—`/522, still Q69-capped with sparse-detection message), Kanagawa tempo still gated `—` (correctly: backswing 0.2 s/downswing 8.47 s from the same spurious early wrist-Y jump the legacy detector also locked — elevated-rear wrist-Y is a weak signal; do not overfit thresholds to this one clip, tune against the grown corpus below). Caveat: Suvichaya P7 lands on the last sampled frame, so its impact lock is still suspect even though the ratio is plausible
-- [ ] **Capture preflight (upload + webcam)** — in ~2 s before full analysis: golfer framing (% of frame height), DTL vs face-on suggestion, blur/darkness warning, "too small — move closer" reject with retake guidance. Failing fast beats failing after a minute of analysis
-- [ ] **Web Worker pose pipeline** — move MediaPipe sampling off the main thread; preserve progress/cancel; main-thread fallback where Workers/WASM are unavailable
-- [ ] **Slow-motion labelling** — detect high-fps footage and label it (tempo ratio is preserved; timing display must not mislead)
-- [ ] Grow the validation corpus beyond 3 clips (10–20 licence-clear phone-style clips: range tripod, bag-height, face-on) so gates below mean something
+- [x] **Capture preflight (upload + webcam guide)** — ~10-frame sample before full analysis: golfer framing (% of frame height, median bbox), darkness (mean luminance) and blur (Laplacian variance) warnings; pass auto-proceeds, warn/strong-warn pauses with an Analyse-anyway override (never a hard reject, decision D2). Webcam gets a static framing-guide overlay; live pose guide and auto perspective classification deferred (D3). Evidence: man-practice strong-warns pre-analysis; all in-corpus good clips pass
+- [x] **Performance pipeline (supersedes the Worker item after profiling spike)** — spike showed seeks were 65–70% of wall time and a Worker-forced IMAGE-mode pipeline measured worse (full-frame inference, weak far-wrist visibility; prototyped, removed). Shipped instead: `requestVideoFrameCallback` playback capture at 1.25–2.5× with main-thread VIDEO-mode detection (tracking ROI preserved), seek loop retained as fallback. Harness wall fell from 42–95s to 23–29s/clip in headless SwiftShader (includes page load + preflight); see gate caveat below
+- [x] **Slow-motion labelling (manual toggle, decision D4)** — Footage selector (Normal/120/240 fps) stored as optional `sourceFps` on the session and labelled in the analysis panel; no auto fps detection (browsers expose no file fps)
+- [x] **Validation corpus grown 3 → 7 clips (deviation from 10–20 noted)** — 3 Commons anchors + 4 Pexels phone-style clips; Commons inventory beyond the anchors was inspected and rejected with reasons (archival cuts, news B-roll, close-ups). Manifest + fetch script: `docs/CORPUS.md`, `scripts/fetch-corpus.mjs` (videos gitignored, not redistributed). Further growth should come from the owned L2 sample shoot
 
 **Exit gate:** tempo reported (not gated) on ≥80% of the corpus; median analysis
 <15 s for a 14 s clip on a mid-range laptop; preflight flags the small-subject
 case (man-practice class) before analysis; full test suite green.
 
-> **Status 2026-12-16 (detector v1 slice):** suite green (183 tests).
-> Tempo reported on 2/3 validation clips (see detector item) — the ≥80%
-> gate cannot be judged until the corpus grows. Wall time on the re-run
-> was 39–76 s/clip, so the <15 s gate still depends on the Worker item.
+> **Status 2026-12-16 (L1 close-out):** suite green (196 tests).
+> Tempo reported on 6/7 corpus clips = 86% of subject-found (≥80% gate
+> **met**; sole null is man-practice, the preflight-flagged class).
+> Preflight gate **met**. Wall-time gate **provisional**: harness median
+> 24s in headless SwiftShader including page load/preflight/model init —
+> the seek bottleneck is eliminated, but <15s on a real mid-range laptop
+> is unverified here and must be measured during L4 beta on real devices.
+> Full evidence: `docs/VALIDATION-L1-2026-12-16.md` (+ DOCX twin).
 
 ### L2 — Activation & first-run (cold start → first result)
 

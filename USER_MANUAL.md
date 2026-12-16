@@ -361,6 +361,18 @@ Coaching is a deterministic local rule engine (`coachRules.ts`): the same shot a
 
 ![Analysed swing video with skeleton overlay (validated Dec 2026)](docs/validation-assets/video-suvichaya-after-analysis.jpg)
 
+### Capture Preflight Check
+
+Before the full analysis, the app samples a few frames to estimate how
+large you are in the frame and whether the clip is dark or blurry. Good
+clips proceed straight to analysis. If the check warns (for example, you
+occupy only a small part of the frame), a banner explains why and offers
+**Analyse anyway** — you can always override it. Live webcam recording
+shows a static “full body inside this box” guide instead. If your clip is
+slow-motion phone footage, set the **Footage** selector (Normal / 120 fps /
+240 fps) before analysing; the label is stored with the session and tempo
+ratio is unaffected by slow motion.
+
 ### Pose Analysis Metrics
 
 | Metric | Description |
@@ -376,7 +388,7 @@ Coaching is a deterministic local rule engine (`coachRules.ts`): the same shot a
 > - **Fill the frame**: your full body should occupy at least ~half the frame height. Tiny subjects track intermittently and metrics are suppressed.
 > - **Side view (DTL)** reads spine/tempo best; face-on shoulders/tilt read best from the front. Rear/elevated views under-read spine tilt.
 > - Portrait phone videos analyse from the full frame, but the preview centre-crops — the skeleton overlay is the reliable visual reference.
-> - Analysis takes roughly 40–60 seconds for a 15-second clip on a typical laptop CPU.
+> - Analysis time depends on clip length and your device (hardware video decoding helps a lot); a progress percentage is shown while it runs. In headless test conditions a 14-second clip took ~25 seconds including page load and checks — real laptops are typically faster.
 
 ---
 
@@ -417,6 +429,7 @@ Sessions persist in IndexedDB on this device/browser profile. Clearing site data
 | **Camera not working** | Check browser permissions for camera access. Ensure no other app is using the camera. |
 | **Coach shows nothing** | The Local Coach needs no key or network — click **ANALYZE SHOT DELIVERY** in the Local Coach tab. |
 | **Pose detection is inaccurate / metrics show —** | Keep your full body large in frame (≥½ frame height), one swing per clip, good lighting, uncluttered background. Manual phase correction is available on the Phase Timeline. See §11 tips. |
+| **Framing check warns before analysis** | The preflight sampled only a few frames and estimates you are small/dark/blurry in frame. Re-shoot closer with full body in frame and steady camera — or tap **Analyse anyway** to proceed regardless. |
 | **Performance is slow** | Close other browser tabs. The 3D renderer uses `high-performance` GPU preference. |
 | **Shot looks unrealistic** | Check that attack angle, swing path, and face angle are within realistic ranges. |
 

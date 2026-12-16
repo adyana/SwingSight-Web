@@ -209,6 +209,7 @@ def convert(md_path: Path, out_path: Path) -> None:
 def main() -> int:
     jobs = [
         (REPO / "docs" / "VALIDATION-2026-12-15.md", REPO / "docs" / "SwingSight-Web_Validation_Report_2026-12-15.docx"),
+        (REPO / "docs" / "VALIDATION-L1-2026-12-16.md", REPO / "docs" / "SwingSight-Web_Validation_Report_L1_2026-12-16.docx"),
         (REPO / "USER_MANUAL.md", REPO / "docs" / "SwingSight-Web_User_Manual.docx"),
     ]
     for src, dst in jobs:

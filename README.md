@@ -168,7 +168,7 @@ The ball flight simulation uses **numerical integration** (Euler method) with:
 
 ## Testing
 
-The project includes **183 unit tests** across 11 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
+The project includes **196 unit tests** across 12 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
 
 ```bash
 npm run test
@@ -178,7 +178,8 @@ npm run test
 |------------|-------|----------|
 | Physics Engine | 34 | Ball flight, launch-monitor golden ranges per club, wind/temperature effects, spin, hangTime safety |
 | Upload Validation | 18 | File type, size, MIME validation |
-| Pose Analysis | 39 | Phase detection, metrics calculation (spine-from-vertical, P1 frame), edge cases |
+| Pose Analysis | 45 | Phase detection (first-swing windowing, visible-wrist signal), metrics calculation (spine-from-vertical, P1 frame), edge cases |
+| Capture Preflight | 11 | Framing fraction, image stats (luminance/blur), verdict tiers |
 | Server API | 3 | Health check, JSON 404 for removed AI endpoints |
 | Session Store | 8 | IndexedDB CRUD incl. stored video blobs |
 | Skeleton Overlay | 15 | Canvas rendering, pose data display |
