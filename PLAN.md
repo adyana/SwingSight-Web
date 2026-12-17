@@ -296,11 +296,13 @@ now** (#3, replace before public); deployment target **identified** (#1):
 AWS EC2 Ubuntu 20.04, 1.9Gi RAM/34G free, Apache2 + Docker present, sudo
 available, subdomain `swingsight.ardhana.id` chosen, **upload-dist** deployment
 chosen (no on-server build). Tailored steps in `docs/DEPLOYMENT.md`
-("This server" section); remaining owner checks: Apache active + 80/443
-free, DNS A for the subdomain, Node 19→22 upgrade. Beta cohort **blank
+("This server" section) — **executed 2026-12-17: live at
+https://swingsight.ardhana.id** (Node 22 via nvm, systemd on 3107,
+Apache vhost on 172.26.10.191, certbot TLS; verified HTTP/2 200).
+Beta cohort **blank
 for now** (#6). Version unification (#2) done, `v1.0.0` tagged. Repo
-visibility (#4): Web repo **public since 2026-12-16**; deployment itself
-pending the #1 checks + owner-executed steps (no agent SSH access).
+visibility (#4): Web repo **public since 2026-12-16**, site live since
+2026-12-17 (owner-executed steps; no agent SSH access).
 Android repo stays private until A9. MediaPipe self-hosting (#5)
 deferred pending #1 bandwidth: measured cost is ~11MB runtime WASM
 (+316KB JS) and a 5.8MB model file — self-hostable, but ~17–28MB of
@@ -309,8 +311,8 @@ confirmed. Next Android phase A6 is in prep
 (`SwingSight/docs/PHASE_A6_DETECTOR_PARITY_PLAN.md`).
 
 - [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup) — *cohort list pending (#6)*
-- [ ] Deployment to the owner's small webserver (no CI service): run the production build (`dist/server.cjs`), put it behind the server's HTTPS/reverse-proxy as applicable, pinned/self-hosted MediaPipe WASM decision (CDN is a supply-chain risk), performance budget, error reporting (opt-in) — *blocked on #1*
-- [x] **Write the build/deploy runbook on the server once the works are done** — exact build commands, start/restart, log locations, rollback. Version bump to `1.0.0` everywhere is **done** (package/lockfile/badge/header UI/CHANGELOG heading, 2026-12-16). Runbook written in `docs/DEPLOYMENT.md` (copy to the server at deploy time); tag `v1.0.0` pushed 2026-12-16. Remaining: execute the deployment itself once #1 details/access land
+- [x] Deployment to the owner's small webserver (no CI service): **deployed 2026-12-17 at https://swingsight.ardhana.id** — upload-dist bundle on EC2 Ubuntu 20.04, systemd (`swingsight-web`, Node 22 via nvm on 3107), Apache reverse-proxy vhost bound to `172.26.10.191`, Let's Encrypt via certbot (after installing `python3-certbot-apache`). Verified: internal `/api/health` ok, HTTP 200 via proxy, HTTPS HTTP/2 200 with correct cert. MediaPipe remains CDN-pinned for launch (self-host deferred, #5); error reporting opt-in not yet added
+- [x] **Write the build/deploy runbook on the server once the works are done** — exact build commands, start/restart, log locations, rollback. Version bump to `1.0.0` everywhere is **done** (package/lockfile/badge/header UI/CHANGELOG heading, 2026-12-16). Runbook written in `docs/DEPLOYMENT.md` and executed 2026-12-17 (site live at https://swingsight.ardhana.id); tag `v1.0.0` pushed 2026-12-16
 - [x] Support surface from the manual's troubleshooting section; known-limitations copy stays in-product (measured vs simulated)
 - [x] Deployment runbook written (`docs/DEPLOYMENT.md`: build, systemd/nginx/Caddy examples, update/rollback, troubleshooting) — ready to execute/copy to the server once #1 details land; deployment itself pending #1 + access
 - [x] Static cache hardening: hashed `/assets/*` immutable 1y, `index.html` no-cache (verified via curl headers)

@@ -223,6 +223,7 @@ new one passes the health check if not using git on the server:
 - [x] Version unified to 1.0.0 (package/lockfile/badge/header UI/CHANGELOG)
 - [x] Tag `v1.0.0` pushed from the L4-prep `main` commit (2026-12-16)
 - [ ] Real privacy contact replaces `privacy@swingsight.example` in `PRIVACY.md` **before public launch** (owner decision: keep placeholder for now)
-- [ ] Server facts filled in above **[SERVER]** items (owner check pending; deployment itself awaits these + access)
+- [x] Server facts filled in above **[SERVER]** items (verified on host 2026-12-17; deployed same day — see "This server" section)
+- [x] Deployed: `https://swingsight.ardhana.id/` returns HTTP/2 200 via Apache → Node 3107 (systemd `swingsight-web`), Let's Encrypt cert via certbot-apache
 - [x] Headed-GPU timing spot-check recorded (2026-12-16, this Mac, headed Chrome): 14s clip upload→saved **33s** — the <15s wall criterion is **not met** on this hardware either; see PLAN L4 status. Beta devices must be measured before claiming it
 - [x] Repo visibility: SwingSight-Web flipped public at L4 (2026-12-16); Android repo remains private until A9
