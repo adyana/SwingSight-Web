@@ -8,6 +8,9 @@
 
 ## This server — ardhana.id (verified 2026-12-17)
 
+> Canonical inventory for this host across all projects:
+> `~/Documents/Projects/SERVERS.md` (outside any single repo).
+
 Facts gathered from the target host; steps below are tailored to it.
 Generic fallbacks follow further down.
 
