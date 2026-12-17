@@ -291,19 +291,21 @@ manual steps beyond filming; a shared artifact demonstrably opens the sample/dem
 
 ### L4 — Public beta launch (a gate, not a feature phase)
 
-Decisions status (2026-12-16): privacy contact placeholder **kept for
+Decisions status (updated 2026-12-17): privacy contact placeholder **kept for
 now** (#3, replace before public); deployment-target details **pending
 owner check** (#1 — server OS/runtime, proxy/TLS, bandwidth, domain);
-beta cohort **blank for now** (#6). Version unification (#2) done below.
-Repo visibility (#4) deferred until deployment exists (private until
-then). MediaPipe self-hosting (#5) deferred pending #1 bandwidth:
-measured cost is ~11MB runtime WASM (+316KB JS) and a 5.8MB model file —
-self-hostable, but ~17–28MB of committed binaries; CDN remains until
-the server's capacity is confirmed.
+beta cohort **blank for now** (#6). Version unification (#2) done,
+`v1.0.0` tagged. Repo visibility (#4): Web repo **public since
+2026-12-16**; deployment itself still pending #1 + access. Android repo
+stays private until A9. MediaPipe self-hosting (#5) deferred pending #1
+bandwidth: measured cost is ~11MB runtime WASM (+316KB JS) and a 5.8MB
+model file — self-hostable, but ~17–28MB of committed binaries; CDN
+remains until the server's capacity is confirmed. Next Android phase
+A6 is in prep (`SwingSight/docs/PHASE_A6_DETECTOR_PARITY_PLAN.md`).
 
 - [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup) — *cohort list pending (#6)*
 - [ ] Deployment to the owner's small webserver (no CI service): run the production build (`dist/server.cjs`), put it behind the server's HTTPS/reverse-proxy as applicable, pinned/self-hosted MediaPipe WASM decision (CDN is a supply-chain risk), performance budget, error reporting (opt-in) — *blocked on #1*
-- [ ] **Write the build/deploy runbook on the server once the works are done** — exact build commands, start/restart, log locations, rollback. Version bump to `1.0.0` everywhere is **done** (package/lockfile/badge/header UI/CHANGELOG heading, 2026-12-16, no tag yet — tag at deployment). This runbook is a deliverable of this phase, written from the finished works, not planned in the abstract beforehand
+- [x] **Write the build/deploy runbook on the server once the works are done** — exact build commands, start/restart, log locations, rollback. Version bump to `1.0.0` everywhere is **done** (package/lockfile/badge/header UI/CHANGELOG heading, 2026-12-16). Runbook written in `docs/DEPLOYMENT.md` (copy to the server at deploy time); tag `v1.0.0` pushed 2026-12-16. Remaining: execute the deployment itself once #1 details/access land
 - [x] Support surface from the manual's troubleshooting section; known-limitations copy stays in-product (measured vs simulated)
 - [x] Deployment runbook written (`docs/DEPLOYMENT.md`: build, systemd/nginx/Caddy examples, update/rollback, troubleshooting) — ready to execute/copy to the server once #1 details land; deployment itself pending #1 + access
 - [x] Static cache hardening: hashed `/assets/*` immutable 1y, `index.html` no-cache (verified via curl headers)
@@ -346,9 +348,18 @@ retention justifying it. Free tier stays: unlimited local analysis/history/expor
 | Public launch | L4 (open beta) | A9 (Play closed → production) |
 | Monetisation experiments | L5 | A10 |
 
-### Open decisions for discussion
+### Open decisions for discussion (updated 2026-12-17)
 
-1. L1 order: phase-detector fix before preflight/Worker, or parallel tracks?
-2. Sample clip: record an owned swing (clean licence, extra shoot) vs trimmed CC clip with attribution?
-3. PWA in L2 or defer to L3? Phone-to-tab handoff (QR) — worth it, or does cross-device import (L3) cover the range use-case?
-4. Beta telemetry: fully local counters, or opt-in anonymous funnel events from day one?
+Resolved during L0–L4: L1 order (detector first, then preflight/perf),
+sample clip (bundled Pexels asset, portable to Android), PWA deferred,
+beta telemetry local-only counters shipped. Still open:
+
+1. **#1 Deployment facts** (owner): server OS/runtime, domain/TLS/proxy,
+   bandwidth — blocks executing `docs/DEPLOYMENT.md` + the #5 self-host call.
+2. **#3 Privacy contact**: replace the `privacy@swingsight.example`
+   placeholder before any public launch push.
+3. **#6 Beta cohort**: who are the first 20–50 users, and the feedback channel?
+4. **Wall-time gate**: re-measure <15s criterion on cohort devices (headless
+   24s / headed 33s so far — not met); accept, tune sampling, or re-scope?
+5. **Android A6 engine**: STREAM_MODE lite first (decided in prep), device
+   matrix slots + SDK bootstrap go/no-go are the owner inputs needed.
