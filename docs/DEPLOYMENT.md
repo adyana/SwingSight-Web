@@ -20,15 +20,14 @@ Generic fallbacks follow further down.
   Node 22 LTS before deploying**, see step 1), Apache2 installed,
   Docker present (existing containers on bridge networks — untouched
   by this deployment), `systemctl` available, user `ubuntu` has sudo.
-- **Planned public name:** subdomain on `ardhana.id` (e.g.
-  `swing.ardhana.id`) via Apache reverse proxy + TLS.
+- **Public name:** `swingsight.ardhana.id` via Apache reverse proxy + TLS.
 - **Confirmed 2026-12-17:** Apache active on 80/443 bound to
   `172.26.10.191` (Virtualmin-managed `ardhana.id` vhosts — ours must
   use the same IP binding and a separate conf file). `sudo apache2ctl
   configtest` = Syntax OK (a non-sudo `apache2ctl -S` false-fails on
   `SuexecUserGroup` — always run apache2ctl via sudo on this host).
   certbot present. Port 3107 free.
-- **Still to do:** DNS A record `swing` → `3.1.169.54` (apex is
+- **Still to do:** DNS A record `swingsight` → `3.1.169.54` (apex is
   IPv4-only), then certbot's HTTP challenge can pass.
 
 ### Deploy steps for this host
@@ -73,21 +72,21 @@ curl -s http://127.0.0.1:3107/api/health
 
 # 4) Apache vhost: reverse proxy + TLS (after DNS A record exists)
 sudo a2enmod proxy proxy_http ssl headers
-sudo tee /etc/apache2/sites-available/swing.ardhana.id.conf >/dev/null <<'EOF'
+sudo tee /etc/apache2/sites-available/swingsight.ardhana.id.conf >/dev/null <<'EOF'
 <VirtualHost 172.26.10.191:80>
-    ServerName swing.ardhana.id
+    ServerName swingsight.ardhana.id
     ProxyPreserveHost On
     ProxyPass / http://127.0.0.1:3107/
     ProxyPassReverse / http://127.0.0.1:3107/
-    ErrorLog ${APACHE_LOG_DIR}/swing.ardhana.id-error.log
-    CustomLog ${APACHE_LOG_DIR}/swing.ardhana.id-access.log combined
+    ErrorLog ${APACHE_LOG_DIR}/swingsight.ardhana.id-error.log
+    CustomLog ${APACHE_LOG_DIR}/swingsight.ardhana.id-access.log combined
 </VirtualHost>
 EOF
-sudo a2ensite swing.ardhana.id
+sudo a2ensite swingsight.ardhana.id
 sudo systemctl reload apache2
 sudo apt-get install -y certbot python3-certbot-apache   # if not present
-sudo certbot --apache -d swing.ardhana.id --redirect --non-interactive --agree-tos
-curl -I https://swing.ardhana.id/
+sudo certbot --apache -d swingsight.ardhana.id --redirect --non-interactive --agree-tos
+curl -I https://swingsight.ardhana.id/
 ```
 
 Rollback on this host: re-extract the previous deploy tarball over

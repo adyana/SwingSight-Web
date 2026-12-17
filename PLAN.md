@@ -294,7 +294,7 @@ manual steps beyond filming; a shared artifact demonstrably opens the sample/dem
 Decisions status (updated 2026-12-17): privacy contact placeholder **kept for
 now** (#3, replace before public); deployment target **identified** (#1):
 AWS EC2 Ubuntu 20.04, 1.9Gi RAM/34G free, Apache2 + Docker present, sudo
-available, subdomain on ardhana.id planned, **upload-dist** deployment
+available, subdomain `swingsight.ardhana.id` chosen, **upload-dist** deployment
 chosen (no on-server build). Tailored steps in `docs/DEPLOYMENT.md`
 ("This server" section); remaining owner checks: Apache active + 80/443
 free, DNS A for the subdomain, Node 19→22 upgrade. Beta cohort **blank
