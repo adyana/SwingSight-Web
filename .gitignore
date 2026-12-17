@@ -9,3 +9,5 @@ coverage/
 graphify-out/
 validation-output/
 validation-videos/
+
+*-deploy.tar.gz

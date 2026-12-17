@@ -6,6 +6,90 @@
 > marked **[SERVER]** — OS/runtime details, domain/TLS termination, and
 > bandwidth were pending owner check when this was written.
 
+## This server — ardhana.id (verified 2026-12-17)
+
+Facts gathered from the target host; steps below are tailored to it.
+Generic fallbacks follow further down.
+
+- **Host:** AWS EC2, Ubuntu 20.04.6 LTS x86_64, hostname `ardhana.id`
+- **Resources:** 1.9 GiB RAM total (~1.1 GiB available, 4 GiB swap),
+  59G disk / 34G free. **Do not build on this host** (Vite build risks
+  OOM/slow swap thrash alongside the existing MySQL/Docker/mail
+  services) — build locally and upload `dist/` (owner preference).
+- **Runtime present:** Node v19.3.0 / npm 9.2.0 (**EOL — upgrade to
+  Node 22 LTS before deploying**, see step 1), Apache2 installed,
+  Docker present (existing containers on bridge networks — untouched
+  by this deployment), `systemctl` available, user `ubuntu` has sudo.
+- **Planned public name:** subdomain on `ardhana.id` (e.g.
+  `swing.ardhana.id`) via Apache reverse proxy + TLS.
+- **Still to confirm at deploy time:** Apache active + ports 80/443
+  free (`ss -ltnp | grep -E ':(80|443) '`), DNS A record for the
+  subdomain → this instance's public IP.
+
+### Deploy steps for this host
+
+```bash
+# 1) Node 22 LTS (NodeSource; replaces EOL Node 19)
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+node -v   # expect v22.x
+
+# 2) App directory + upload (from the build machine)
+sudo mkdir -p /srv/swingsight-web
+sudo chown ubuntu:ubuntu /srv/swingsight-web
+scp swingsight-web-v1.0.0-deploy.tar.gz ubuntu@HOST:/tmp/
+ssh ubuntu@HOST
+cd /srv/swingsight-web
+tar xzf /tmp/swingsight-web-v1.0.0-deploy.tar.gz   # dist/ + package files
+npm ci --omit=dev --no-fund --no-audit            # runtime deps only
+
+# 3) systemd service (adjust user/port if desired)
+sudo tee /etc/systemd/system/swingsight-web.service >/dev/null <<'EOF'
+[Unit]
+Description=SwingSight Web
+After=network.target
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/srv/swingsight-web
+Environment=NODE_ENV=production
+Environment=PORT=3107
+ExecStart=/usr/bin/node dist/server.cjs
+Restart=on-failure
+RestartSec=3
+StandardOutput=append:/var/log/swingsight-web.log
+StandardError=append:/var/log/swingsight-web.log
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now swingsight-web
+curl -s http://127.0.0.1:3107/api/health
+
+# 4) Apache vhost: reverse proxy + TLS (after DNS A record exists)
+sudo a2enmod proxy proxy_http ssl headers
+sudo tee /etc/apache2/sites-available/swing.ardhana.id.conf >/dev/null <<'EOF'
+<VirtualHost *:80>
+    ServerName swing.ardhana.id
+    ProxyPreserveHost On
+    ProxyPass / http://127.0.0.1:3107/
+    ProxyPassReverse / http://127.0.0.1:3107/
+    ErrorLog ${APACHE_LOG_DIR}/swing.ardhana.id-error.log
+    CustomLog ${APACHE_LOG_DIR}/swing.ardhana.id-access.log combined
+</VirtualHost>
+EOF
+sudo a2ensite swing.ardhana.id
+sudo systemctl reload apache2
+sudo apt-get install -y certbot python3-certbot-apache   # if not present
+sudo certbot --apache -d swing.ardhana.id --redirect --non-interactive --agree-tos
+curl -I https://swing.ardhana.id/
+```
+
+Rollback on this host: re-extract the previous deploy tarball over
+`/srv/swingsight-web`, `npm ci --omit=dev`, `systemctl restart swingsight-web`
+(keep the previous tarball until the new one passes the health check;
+browser-side storage is untouched by deploys).
+
 ## What runs
 
 - **Artifact:** `dist/` from `npm run build` (Vite SPA + bundled Express

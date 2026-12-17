@@ -292,16 +292,21 @@ manual steps beyond filming; a shared artifact demonstrably opens the sample/dem
 ### L4 — Public beta launch (a gate, not a feature phase)
 
 Decisions status (updated 2026-12-17): privacy contact placeholder **kept for
-now** (#3, replace before public); deployment-target details **pending
-owner check** (#1 — server OS/runtime, proxy/TLS, bandwidth, domain);
-beta cohort **blank for now** (#6). Version unification (#2) done,
-`v1.0.0` tagged. Repo visibility (#4): Web repo **public since
-2026-12-16**; deployment itself still pending #1 + access. Android repo
-stays private until A9. MediaPipe self-hosting (#5) deferred pending #1
-bandwidth: measured cost is ~11MB runtime WASM (+316KB JS) and a 5.8MB
-model file — self-hostable, but ~17–28MB of committed binaries; CDN
-remains until the server's capacity is confirmed. Next Android phase
-A6 is in prep (`SwingSight/docs/PHASE_A6_DETECTOR_PARITY_PLAN.md`).
+now** (#3, replace before public); deployment target **identified** (#1):
+AWS EC2 Ubuntu 20.04, 1.9Gi RAM/34G free, Apache2 + Docker present, sudo
+available, subdomain on ardhana.id planned, **upload-dist** deployment
+chosen (no on-server build). Tailored steps in `docs/DEPLOYMENT.md`
+("This server" section); remaining owner checks: Apache active + 80/443
+free, DNS A for the subdomain, Node 19→22 upgrade. Beta cohort **blank
+for now** (#6). Version unification (#2) done, `v1.0.0` tagged. Repo
+visibility (#4): Web repo **public since 2026-12-16**; deployment itself
+pending the #1 checks + owner-executed steps (no agent SSH access).
+Android repo stays private until A9. MediaPipe self-hosting (#5)
+deferred pending #1 bandwidth: measured cost is ~11MB runtime WASM
+(+316KB JS) and a 5.8MB model file — self-hostable, but ~17–28MB of
+committed binaries; CDN remains until the server's capacity is
+confirmed. Next Android phase A6 is in prep
+(`SwingSight/docs/PHASE_A6_DETECTOR_PARITY_PLAN.md`).
 
 - [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup) — *cohort list pending (#6)*
 - [ ] Deployment to the owner's small webserver (no CI service): run the production build (`dist/server.cjs`), put it behind the server's HTTPS/reverse-proxy as applicable, pinned/self-hosted MediaPipe WASM decision (CDN is a supply-chain risk), performance budget, error reporting (opt-in) — *blocked on #1*
