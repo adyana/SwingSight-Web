@@ -310,7 +310,7 @@ committed binaries; CDN remains until the server's capacity is
 confirmed. Next Android phase A6 is in prep
 (`SwingSight/docs/PHASE_A6_DETECTOR_PARITY_PLAN.md`).
 
-- [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup) — *cohort list pending (#6)*
+- [ ] Closed beta cohort (20–50 golfers/coaches) → fix top defects → open the beta link publicly (free, no signup) — *informal beta started 2026-12-17: owner-recruited friends testing the live site, feedback pending; formal cohort list (#6) still to be named*
 - [x] Deployment to the owner's small webserver (no CI service): **deployed 2026-12-17 at https://swingsight.ardhana.id** — upload-dist bundle on EC2 Ubuntu 20.04, systemd (`swingsight-web`, Node 22 via nvm on 3107), Apache reverse-proxy vhost bound to `172.26.10.191`, Let's Encrypt via certbot (after installing `python3-certbot-apache`). Verified: internal `/api/health` ok, HTTP 200 via proxy, HTTPS HTTP/2 200 with correct cert. MediaPipe remains CDN-pinned for launch (self-host deferred, #5); error reporting opt-in not yet added
 - [x] **Write the build/deploy runbook on the server once the works are done** — exact build commands, start/restart, log locations, rollback. Version bump to `1.0.0` everywhere is **done** (package/lockfile/badge/header UI/CHANGELOG heading, 2026-12-16). Runbook written in `docs/DEPLOYMENT.md` and executed 2026-12-17 (site live at https://swingsight.ardhana.id); tag `v1.0.0` pushed 2026-12-16
 - [x] Support surface from the manual's troubleshooting section; known-limitations copy stays in-product (measured vs simulated)
@@ -365,7 +365,9 @@ beta telemetry local-only counters shipped. Still open:
    bandwidth — blocks executing `docs/DEPLOYMENT.md` + the #5 self-host call.
 2. **#3 Privacy contact**: replace the `privacy@swingsight.example`
    placeholder before any public launch push.
-3. **#6 Beta cohort**: who are the first 20–50 users, and the feedback channel?
+3. **#6 Beta cohort**: informal friends-and-family testing started
+   2026-12-17 (awaiting feedback); formal 20–50 list + feedback channel
+   still to be named.
 4. **Wall-time gate**: re-measure <15s criterion on cohort devices (headless
    24s / headed 33s so far — not met); accept, tune sampling, or re-scope?
 5. **Android A6 engine**: STREAM_MODE lite first (decided in prep), device
