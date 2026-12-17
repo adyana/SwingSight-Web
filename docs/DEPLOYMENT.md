@@ -22,9 +22,14 @@ Generic fallbacks follow further down.
   by this deployment), `systemctl` available, user `ubuntu` has sudo.
 - **Planned public name:** subdomain on `ardhana.id` (e.g.
   `swing.ardhana.id`) via Apache reverse proxy + TLS.
-- **Still to confirm at deploy time:** Apache active + ports 80/443
-  free (`ss -ltnp | grep -E ':(80|443) '`), DNS A record for the
-  subdomain → this instance's public IP.
+- **Confirmed 2026-12-17:** Apache active on 80/443 bound to
+  `172.26.10.191` (Virtualmin-managed `ardhana.id` vhosts — ours must
+  use the same IP binding and a separate conf file). `sudo apache2ctl
+  configtest` = Syntax OK (a non-sudo `apache2ctl -S` false-fails on
+  `SuexecUserGroup` — always run apache2ctl via sudo on this host).
+  certbot present. Port 3107 free.
+- **Still to do:** DNS A record `swing` → `3.1.169.54` (apex is
+  IPv4-only), then certbot's HTTP challenge can pass.
 
 ### Deploy steps for this host
 
@@ -69,7 +74,7 @@ curl -s http://127.0.0.1:3107/api/health
 # 4) Apache vhost: reverse proxy + TLS (after DNS A record exists)
 sudo a2enmod proxy proxy_http ssl headers
 sudo tee /etc/apache2/sites-available/swing.ardhana.id.conf >/dev/null <<'EOF'
-<VirtualHost *:80>
+<VirtualHost 172.26.10.191:80>
     ServerName swing.ardhana.id
     ProxyPreserveHost On
     ProxyPass / http://127.0.0.1:3107/
