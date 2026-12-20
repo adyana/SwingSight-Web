@@ -115,8 +115,40 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
     return null;
   })();
 
-  const addressIdx = firstSwing?.addressIdx ?? 0;
+  let addressIdx = firstSwing?.addressIdx ?? 0;
   const topIdx = firstSwing?.topIdx ?? wristYs.indexOf(wristMinY);
+  // 2026-12-20 validation: the deepest pre-top trough can sit seconds before
+  // the swing when the golfer holds address / waggles (V3 backswing 4.73s,
+  // V4 6.10s — pure hold time). Golf backswing time starts at takeaway
+  // initiation, so P1 = the LAST frame still at address depth (within 5% of
+  // the global wrist range of the trough) before the sustained rise to top.
+  // Posture at initiation ≈ address posture, so spine metrics are unaffected.
+  if (firstSwing) {
+    // Scan backwards from the top: while earlier frames keep getting lower
+    // (hands descending towards address) we are inside the backswing rise.
+    // Stop after 3 consecutive non-rising steps (~0.2s at 15fps) — that
+    // plateau is the address hold, and the last rising frame is takeaway
+    // initiation. (A depth-level threshold failed V4, where hold depth
+    // drifts over a 6s hold.) Never scan before the original trough.
+    const troughIdx = addressIdx;
+    let idx = topIdx;
+    let flat = 0;
+    while (idx > troughIdx) {
+      const dy = wristYs[idx - 1] - wristYs[idx];
+      if (dy > 0.0015) {
+        flat = 0;
+        idx--;
+      } else if (++flat >= 3) {
+        addressIdx = Math.min(topIdx - 1, idx + flat - 1);
+        break;
+      } else {
+        idx--;
+      }
+      if (idx <= troughIdx) addressIdx = troughIdx;
+    }
+    if (addressIdx < troughIdx) addressIdx = troughIdx;
+    if (addressIdx >= topIdx) addressIdx = troughIdx;
+  }
   const address = valid[addressIdx];
   const top = valid[topIdx];
 
@@ -159,13 +191,21 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
   })();
   const transition = transitionIdx >= 0 ? valid[transitionIdx] : (afterTop[0] ?? top);
 
-  // P7: Impact — closest wrists-to-hips frame at/after transition. The
-  // search must not start at the top itself: on some camera angles the
-  // top frame's 2D wrist-hip distance is the smallest, which locked
-  // impact onto P4 (downswing 0, tempo nulled) on corpus clips.
+  // P7: Impact — first frame at/after transition where the wrists have
+  // descended back to near address height (within 35% of the address→top
+  // range): the hands return to ball level as the club reaches the ball.
+  // 2026-12-20 validation: the legacy closest-wrists-to-hips search instead
+  // landed on the finish (V2: P7 = P8, downswing 0.67s) or on transition
+  // itself (V4: P7 = P5). Falling back to that search only when no
+  // return-to-address-level crossing exists (some angles barely move
+  // wrist-Y), and never accepting the transition frame itself.
   const impactStartIdx = transitionIdx >= 0 ? transitionIdx : topIdx;
   const impactCandidates = valid.slice(impactStartIdx, impactEndIdx + 1);
-  const impact = impactCandidates.reduce(
+  const returnLevel = addressWristY - wristRange * 0.35;
+  const crossingRelIdx = impactCandidates.findIndex(
+    (frame, i) => i > 0 && visibleWristMidpoint(frame).y >= returnLevel,
+  );
+  const closestToHips = impactCandidates.reduce(
     (best, frame) => {
       const wrists = visibleWristMidpoint(frame);
       const hips = midpoint(frame.landmarks[LEFT_HIP], frame.landmarks[RIGHT_HIP]);
@@ -175,11 +215,22 @@ export function detectPhases(frames: PoseFrame[], trimEndSec: number): DetectedS
     },
     impactCandidates[0] ?? top,
   );
+  const impact =
+    crossingRelIdx > 0
+      ? impactCandidates[crossingRelIdx]
+      : closestToHips === impactCandidates[0] && impactCandidates.length > 1
+        ? impactCandidates[1]
+        : closestToHips;
 
-  const finish = closestPoseFrame(
-    valid.slice(0, impactEndIdx + 1),
-    Math.min(trimEndSec, impact.timeSec + Math.max(0.2, (trimEndSec - impact.timeSec) * 0.6)),
-  );
+  // P8 finish must be strictly after impact (2026-12-20: V2 had P8 = P7).
+  const impactIdx = valid.indexOf(impact);
+  const finishCandidates = valid.slice(impactIdx + 1, impactEndIdx + 1);
+  const finish = finishCandidates.length
+    ? closestPoseFrame(
+        finishCandidates,
+        Math.min(trimEndSec, impact.timeSec + Math.max(0.2, (trimEndSec - impact.timeSec) * 0.6)),
+      )
+    : impact;
 
   const confidence = (frame: PoseFrame) => Number(Math.min(0.95, frame.confidence).toFixed(2));
 
@@ -289,9 +340,21 @@ export function calculateMetrics(
  * landmark confidence, capped so sparse detection cannot score "good":
  * coverage <50% caps at 49, <70% caps at 69.
  */
-export function computeQualityScore(detectionRate: number, averageConfidence: number): number {
+export function computeQualityScore(
+  detectionRate: number,
+  averageConfidence: number,
+  subjectHeightFraction?: number | null,
+): number {
   let score = Math.round(Math.min(100, detectionRate * 60 + averageConfidence * 40));
   if (detectionRate < 0.5) score = Math.min(score, 49);
   else if (detectionRate < 0.7) score = Math.min(score, 69);
+  // 2026-12-20 validation: tiny-subject clips (19–24% of frame height)
+  // scored 92–93/100 on detection alone. Cap by framing fraction too —
+  // landmark jitter on a small subject makes metric values less reliable
+  // even when every frame "detects".
+  if (subjectHeightFraction != null) {
+    if (subjectHeightFraction < 0.22) score = Math.min(score, 69);
+    else if (subjectHeightFraction < 0.3) score = Math.min(score, 79);
+  }
   return score;
 }

@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { ShotTelemetry, TracerThemeConfig } from '../../types/golf';
+import { ShotTelemetry, TracerThemeConfig, ClubSpec } from '../../types/golf';
+import { GOLF_CLUBS } from '../../data/golfClubs';
 import {
   Camera,
   Video,
@@ -25,6 +26,7 @@ import type { PreflightVerdict } from '../../utils/preflight';
 import { recordFunnelEvent } from '../../utils/funnel';
 import { probeBrowserCapabilities } from '../../utils/capability';
 import { shareCardLines, openReportWindow } from '../../utils/shareReport';
+import { detectBallAtAddress, type BallAnchor } from '../../utils/ballDetection';
 
 /** Render + download a branded share-card PNG (zero-dependency canvas). */
 function downloadShareCard(result: SwingAnalysisResult, clubLabel?: string) {
@@ -75,6 +77,12 @@ interface WebcamSwingRecorderProps {
   externalUpload?: { id: number; file: File } | null;
   /** A previously persisted session to restore (video + analysis) into the recorder. */
   restoredSession?: RestoredSession | null;
+  /** Club used to anchor the video-estimated flight after analysis (user pick). */
+  analysisClub?: ClubSpec;
+  onAnalysisClubChange?: (club: ClubSpec) => void;
+  /** False while no shot exists (cleared session): suppress the simulated
+   *  flight arc so no fake trajectory is drawn over the viewfinder. */
+  tracerEnabled?: boolean;
 }
 
 export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
@@ -84,6 +92,9 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   onAnalysisComplete,
   externalUpload,
   restoredSession,
+  analysisClub,
+  onAnalysisClubChange,
+  tracerEnabled = true,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -104,6 +115,11 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isReviewing, setIsReviewing] = useState(false);
   const [reviewProgress, setReviewProgress] = useState(0); // 0 to 1
+  /** Actual video frame size — overlay canvases and the viewfinder box match
+   *  this so landmark/tracer fractions align with the picture (portrait
+   *  phone videos were cover-cropped into a landscape box, misaligning
+   *  every overlay; 2026-12-20 AR tracer bug). */
+  const [videoSize, setVideoSize] = useState({ width: 960, height: 540 });
 
   // Alignment Guidelines toggles
   const [showTargetLine, setShowTargetLine] = useState(true);
@@ -121,6 +137,27 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
   const [trimEndSec, setTrimEndSec] = useState(0);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysisResult, setAnalysisResult] = useState<SwingAnalysisResult | null>(null);
+  /** Tracer launch anchor: the detected ball position when found, else the
+   *  feet-midpoint estimate (labelled in the UI — see ballDetection.ts). */
+  const [ballAnchor, setBallAnchor] = useState<BallAnchor | null>(null);
+  /** Click-to-set ball mode: the user taps the ball on the paused address frame. */
+  const [isPickingBall, setIsPickingBall] = useState(false);
+  /** Post-impact ball tracking (frame differencing during playback). */
+  const trackCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const prevFrameRef = useRef<{ data: Uint8ClampedArray; w: number; h: number; t: number } | null>(null);
+  const ballTrackRef = useRef<{
+    points: { x: number; y: number; t: number }[];
+    vel: { x: number; y: number };
+    lastT: number;
+    misses: number;
+    lost: boolean;
+  }>({ points: [], vel: { x: 0, y: 0 }, lastT: 0, misses: 0, lost: false });
+  const [trackedInfo, setTrackedInfo] = useState<{ durSec: number; lost: boolean } | null>(null);
+  const resetBallTrack = useCallback(() => {
+    prevFrameRef.current = null;
+    ballTrackRef.current = { points: [], vel: { x: 0, y: 0 }, lastT: 0, misses: 0, lost: false };
+    setTrackedInfo(null);
+  }, []);
   const [editablePhases, setEditablePhases] = useState<DetectedSwingPhase[]>([]);
   const [originalPhases, setOriginalPhases] = useState<DetectedSwingPhase[]>([]);
   const [previewTime, setPreviewTime] = useState<number | null>(null);
@@ -149,6 +186,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     uploadedBlobRef.current = blob;
     setUploadedVideoUrl(url);
     setPreflightWarning(null);
+    // A new video invalidates any ball anchor picked/detected for the old one.
+    setBallAnchor(null);
+    setIsPickingBall(false);
+    resetBallTrack();
   };
 
   /**
@@ -204,6 +245,63 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalUpload?.id]);
 
+  /** Automatic anchor estimate from the P1 pose frame: extend the
+   *  shoulder→hands line (the shaft direction at address) down to the
+   *  ground line at the ankles. Validated on the 2026-12-20 clips x-errors
+   *  vs eyeballed ball positions: #1 +0.02, #2 −0.20, #3 −0.07, #4 −0.10
+   *  frame widths — consistently far closer than the feet midpoint
+   *  (−0.29…−0.60). The ×1.3 horizontal factor accounts for the shaft
+   *  being shallower than the arm line. Falls back to feet midpoint. */
+  const feetAnchorFor = useCallback((result: SwingAnalysisResult): { x: number; y: number; source: 'shaft' | 'feet' } | null => {
+    const p1 = result.phases.find((p) => p.id === 'P1');
+    if (!p1 || !result.poseFrames.length) return null;
+    const frame = result.poseFrames.reduce(
+      (best, f) => (Math.abs(f.timeSec - p1.timeSec) < Math.abs(best.timeSec - p1.timeSec) ? f : best),
+      result.poseFrames[0],
+    );
+    const l = frame.landmarks[27];
+    const r = frame.landmarks[28];
+    if (!l || !r) return null;
+    const feet = { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
+    const shL = frame.landmarks[11];
+    const shR = frame.landmarks[12];
+    const wrL = frame.landmarks[15];
+    const wrR = frame.landmarks[16];
+    if (!shL || !shR || !wrL || !wrR) return { ...feet, source: 'feet' };
+    const wrist = (wrR.visibility ?? 0) >= (wrL.visibility ?? 0) ? wrR : wrL;
+    const shX = (shL.x + shR.x) / 2;
+    const shY = (shL.y + shR.y) / 2;
+    const dy = wrist.y - shY;
+    if (dy < 0.03) return { ...feet, source: 'feet' };
+    const t = (feet.y - shY) / dy;
+    const x = shX + (wrist.x - shX) * t * 1.3;
+    if (!Number.isFinite(x)) return { ...feet, source: 'feet' };
+    return { x: Math.min(0.98, Math.max(0.02, x)), y: feet.y, source: 'shaft' };
+  }, []);
+
+  /** Set the feet fallback immediately, then upgrade to the detected ball. */
+  const resolveBallAnchor = useCallback(
+    (result: SwingAnalysisResult, video: HTMLVideoElement | null) => {
+      const feet = feetAnchorFor(result);
+      if (!feet) {
+        setBallAnchor(null);
+        return;
+      }
+      setBallAnchor({ x: feet.x, y: feet.y, source: feet.source });
+      const p1 = result.phases.find((p) => p.id === 'P1');
+      if (video && p1) {
+        const analysisId = result.id;
+        void detectBallAtAddress(video, p1.timeSec, feet).then((detected) => {
+          if (detected) {
+            setBallAnchor((prev) => (prev?.source === 'detected' || prev?.source === 'manual' ? prev : detected));
+            void analysisId;
+          }
+        });
+      }
+    },
+    [feetAnchorFor],
+  );
+
   // Restore a persisted session (from Session History → Reopen): reload its
   // stored video (when present) and its analysis/phases into the recorder so
   // skeleton playback and phase correction work exactly as they did live.
@@ -230,6 +328,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       restoredTrimRef.current = null;
     }
     setAnalysisResult(session.analysis);
+    resolveBallAnchor(session.analysis, videoRef.current);
     setEditablePhases([...session.analysis.phases]);
     setOriginalPhases([...session.analysis.phases]);
     onAnalysisComplete?.(session.analysis);
@@ -246,6 +345,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     }
   }, [uploadedVideoUrl]);
   const handleVideoMetadata = () => {
+    const v = videoRef.current;
+    if (v && v.videoWidth > 0 && v.videoHeight > 0) {
+      setVideoSize({ width: v.videoWidth, height: v.videoHeight });
+    }
     const duration = videoRef.current?.duration ?? 0;
     if (!Number.isFinite(duration) || duration < 2 || duration > 30) {
       setAnalysisError(`Use one swing between 2 and 30 seconds. This video is ${duration.toFixed(1)} seconds.`);
@@ -284,8 +387,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     }
     // L1 preflight: a fast framing/exposure check first. Good clips proceed
     // straight to analysis; warned clips pause for the user's decision.
+    let subjectHeightFraction: number | null = bypassPreflight ? (preflightWarning?.heightFraction ?? null) : null;
     if (!bypassPreflight) {
       const verdict = await preflight({ video, trimStartSec: trimStart, trimEndSec: trimEnd });
+      subjectHeightFraction = verdict?.heightFraction ?? null;
       if (verdict && verdict.tier !== 'pass') {
         recordFunnelEvent('preflight_warned');
         setPreflightWarning(verdict);
@@ -302,8 +407,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
         trimStartSec: trimStart,
         trimEndSec: trimEnd,
         sourceFps: sourceFps || undefined,
+        subjectHeightFraction,
       });
       setAnalysisResult(result);
+      resolveBallAnchor(result, video);
       setEditablePhases([...result.phases]);
       setOriginalPhases([...result.phases]);
       recordFunnelEvent('analysis_completed');
@@ -528,6 +635,37 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
         ctx.stroke();
       }
 
+      // Anchor points from the analysed pose (address frame): ball ≈ feet
+      // midpoint, head = nose, swing plane toward the shoulder midpoint.
+      // Falls back to the simulated-scene positions when no analysis exists.
+      // (2026-12-20: guides/tracer previously hardcoded to screen centre,
+      // so on portrait phone videos they floated over empty sky.)
+      const LM = { nose: 0, lShoulder: 11, rShoulder: 12, lAnkle: 27, rAnkle: 28 } as const;
+      const p1Phase = analysisResult?.phases.find((p) => p.id === 'P1');
+      const anchorFrame =
+        analysisResult && p1Phase
+          ? analysisResult.poseFrames.reduce(
+              (best, f) => (Math.abs(f.timeSec - p1Phase.timeSec) < Math.abs(best.timeSec - p1Phase.timeSec) ? f : best),
+              analysisResult.poseFrames[0],
+            )
+          : null;
+      const lmPt = (idx: number) => {
+        const lm = anchorFrame?.landmarks[idx];
+        return lm && lm.visibility >= 0.3 ? { x: lm.x * w, y: lm.y * h } : null;
+      };
+      const lAnkle = lmPt(LM.lAnkle);
+      const rAnkle = lmPt(LM.rAnkle);
+      const ballPt = ballAnchor
+        ? { x: ballAnchor.x * w, y: ballAnchor.y * h }
+        : lAnkle && rAnkle
+          ? { x: (lAnkle.x + rAnkle.x) / 2, y: (lAnkle.y + rAnkle.y) / 2 }
+          : { x: w * 0.5, y: h * 0.78 };
+      const nosePt = lmPt(LM.nose) ?? { x: w * 0.45, y: h * 0.32 };
+      const lSh = lmPt(LM.lShoulder);
+      const rSh = lmPt(LM.rShoulder);
+      const shoulderPt =
+        lSh && rSh ? { x: (lSh.x + rSh.x) / 2, y: (lSh.y + rSh.y) / 2 } : { x: w * 0.47, y: h * 0.4 };
+
       // Draw Alignment Guidelines
       if (showPostureGrid) {
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
@@ -548,15 +686,14 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
         }
       }
 
-      // Target Line & Stance Lines
+      // Target Line & Stance Lines (anchored at the ball)
       if (showTargetLine) {
-        // Target line
         ctx.strokeStyle = '#10b981';
         ctx.lineWidth = 2;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.moveTo(w * 0.5, h * 0.78);
-        ctx.lineTo(w * 0.5, h * 0.1);
+        ctx.moveTo(ballPt.x, ballPt.y);
+        ctx.lineTo(ballPt.x, h * 0.08);
         ctx.stroke();
 
         // Ball position crosshair
@@ -564,87 +701,264 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
         ctx.lineWidth = 2;
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.arc(w * 0.5, h * 0.78, 14, 0, Math.PI * 2);
+        ctx.arc(ballPt.x, ballPt.y, 14, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Swing Plane Angle Guide Line
+      // Swing Plane Angle Guide Line (ball → shoulder midpoint at address)
       if (showSwingPlane) {
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        // Line from ball up through chest/shoulder plane
-        ctx.moveTo(w * 0.5, h * 0.78);
-        ctx.lineTo(w * 0.32, h * 0.25);
+        ctx.moveTo(ballPt.x, ballPt.y);
+        ctx.lineTo(shoulderPt.x, shoulderPt.y);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Label
         ctx.fillStyle = '#38bdf8';
         ctx.font = 'bold 11px monospace';
-        ctx.fillText('SWING PLANE (60°)', w * 0.34, h * 0.27);
+        ctx.fillText('SWING PLANE', shoulderPt.x + 8, shoulderPt.y - 8);
       }
 
-      // Head Stability Circle
+      // Head Stability Circle (around the nose at address)
       if (showHeadCircle) {
+        const headR = lSh && rSh ? Math.max(18, Math.hypot(rSh.x - lSh.x, rSh.y - lSh.y) * 0.9) : 28;
         ctx.strokeStyle = '#facc15';
         ctx.lineWidth = 2;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.arc(w * 0.45, h * 0.32, 28, 0, Math.PI * 2);
+        ctx.arc(nosePt.x, nosePt.y, headR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
 
         ctx.fillStyle = '#facc15';
         ctx.font = 'bold 10px monospace';
-        ctx.fillText('HEAD STABILITY BOX', w * 0.45 - 55, h * 0.32 - 35);
+        ctx.fillText('HEAD STABILITY BOX', nosePt.x - headR, nosePt.y - headR - 8);
+      }
+
+      // --- Post-impact ball tracking (frame differencing) ---
+      // The ball is a fast bright streak after impact; differencing
+      // consecutive grabbed frames near the predicted position (body bbox
+      // excluded using pose) tracks it while it is actually visible.
+      // When it blur-vanishes/sub-pixel, tracking is marked lost and the
+      // dashed simulated extension takes over — labelled on canvas.
+      const vEl = videoRef.current;
+      const impactPhaseForTrack = analysisResult?.phases.find((p) => p.id === 'P7');
+      if (analysisResult && vEl && uploadedVideoUrl && impactPhaseForTrack && ballAnchor && vEl.videoWidth > 0) {
+        const tNow = vEl.currentTime;
+        if (tNow < impactPhaseForTrack.timeSec) {
+          if (ballTrackRef.current.points.length) resetBallTrack();
+        }
+        const prev = prevFrameRef.current;
+        if (!prev || Math.abs(tNow - prev.t) > 0.001) {
+          const TW = 240;
+          const TH = Math.max(2, Math.round((TW * vEl.videoHeight) / vEl.videoWidth));
+          if (!trackCanvasRef.current) trackCanvasRef.current = document.createElement('canvas');
+          const tc = trackCanvasRef.current;
+          tc.width = TW;
+          tc.height = TH;
+          const tctx = tc.getContext('2d', { willReadFrequently: true });
+          if (tctx) {
+            tctx.drawImage(vEl, 0, 0, TW, TH);
+            const cur = tctx.getImageData(0, 0, TW, TH).data;
+            const tr = ballTrackRef.current;
+            // Hard cap: the ball is only genuinely visible for ~0.5–1.2s
+            // after impact on these clips; anything "tracked" beyond that
+            // is background shake/clouds, so declare lost and let the
+            // simulation take over.
+            if (!tr.lost && tNow - impactPhaseForTrack.timeSec > 1.2 && tr.points.length) {
+              tr.lost = true;
+              setTrackedInfo({
+                durSec: Math.max(0, (tr.points[tr.points.length - 1]?.t ?? impactPhaseForTrack.timeSec) - impactPhaseForTrack.timeSec),
+                lost: true,
+              });
+            }
+            if (prev && prev.w === TW && prev.h === TH && tNow >= impactPhaseForTrack.timeSec && !tr.lost) {
+              const last = tr.points[tr.points.length - 1] ?? { x: ballAnchor.x, y: ballAnchor.y, t: impactPhaseForTrack.timeSec };
+              const dt = Math.max(0.001, tNow - last.t);
+              const pred = { x: last.x + tr.vel.x * dt, y: last.y + tr.vel.y * dt };
+              // Exclude the golfer body (pose bbox at this time, padded).
+              const pf = analysisResult.poseFrames.reduce(
+                (best, f) => (Math.abs(f.timeSec - tNow) < Math.abs(best.timeSec - tNow) ? f : best),
+                analysisResult.poseFrames[0],
+              );
+              let bMinX = 1, bMinY = 1, bMaxX = 0, bMaxY = 0;
+              if (pf) {
+                for (const lm of pf.landmarks) {
+                  if ((lm.visibility ?? 0) < 0.3) continue;
+                  if (lm.x < bMinX) bMinX = lm.x;
+                  if (lm.y < bMinY) bMinY = lm.y;
+                  if (lm.x > bMaxX) bMaxX = lm.x;
+                  if (lm.y > bMaxY) bMaxY = lm.y;
+                }
+              }
+              const R = tr.points.length ? 0.16 : 0.24;
+              let sx = 0, sy = 0, sw = 0, count = 0;
+              for (let py = 0; py < TH; py++) {
+                const fy = py / TH;
+                for (let px = 0; px < TW; px++) {
+                  const idx = (py * TW + px) * 4;
+                  const d =
+                    Math.abs(cur[idx] - prev.data[idx]) +
+                    Math.abs(cur[idx + 1] - prev.data[idx + 1]) +
+                    Math.abs(cur[idx + 2] - prev.data[idx + 2]);
+                  if (d < 70) continue;
+                  const fx = px / TW;
+                  if (pf && fx >= bMinX - 0.05 && fx <= bMaxX + 0.05 && fy >= bMinY - 0.03 && fy <= bMaxY + 0.03) continue;
+                  const dx = fx - pred.x;
+                  const dy = (fy - pred.y) * 1.6;
+                  if (dx * dx + dy * dy > R * R) continue;
+                  sx += fx * d;
+                  sy += fy * d;
+                  sw += d;
+                  count++;
+                }
+              }
+              const rawVelCx = count >= 3 && sw > 0 ? sx / sw : null;
+              const rawVelCy = count >= 3 && sw > 0 ? sy / sw : null;
+              const jumpTooFar =
+                rawVelCx != null &&
+                rawVelCy != null &&
+                Math.hypot((rawVelCx - last.x) / dt, (rawVelCy - last.y) / dt) > 4;
+              if (count >= 3 && sw > 0 && !jumpTooFar) {
+                const cx = rawVelCx!;
+                const cy = rawVelCy!;
+                const rawVel = { x: (cx - last.x) / dt, y: (cy - last.y) / dt };
+                tr.vel = tr.points.length
+                  ? { x: tr.vel.x * 0.4 + rawVel.x * 0.6, y: tr.vel.y * 0.4 + rawVel.y * 0.6 }
+                  : rawVel;
+                tr.points.push({ x: cx, y: cy, t: tNow });
+                tr.lastT = tNow;
+                tr.misses = 0;
+                if (tr.points.length === 1) {
+                  setTrackedInfo({ durSec: Math.max(0.1, tNow - impactPhaseForTrack.timeSec), lost: false });
+                }
+              } else if (++tr.misses >= 5) {
+                tr.lost = true;
+                setTrackedInfo({
+                  durSec: Math.max(
+                    0,
+                    (tr.points[tr.points.length - 1]?.t ?? impactPhaseForTrack.timeSec) - impactPhaseForTrack.timeSec,
+                  ),
+                  lost: true,
+                });
+              }
+            }
+            prevFrameRef.current = { data: new Uint8ClampedArray(cur), w: TW, h: TH, t: tNow };
+          }
+        }
       }
 
       // Instant Shot Tracer 2D Synthesis Overlay!
-      if (showTracerOverlay && shot.trajectoryPoints && shot.trajectoryPoints.length > 2) {
-        const ballX = w * 0.5;
-        const ballY = h * 0.78;
-
-        ctx.save();
-        ctx.shadowColor = theme.hex;
-        ctx.shadowBlur = 12;
-        ctx.strokeStyle = theme.hex;
-        ctx.lineWidth = 4;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-
-        ctx.beginPath();
-        ctx.moveTo(ballX, ballY);
-
-        // Project 3D trajectory points onto the camera viewfinder
+      // Drawn from the ball anchor over the analysed video, synced to
+      // playback: nothing before impact, then the glowing tip travels with
+      // (videoTime − impactTime) / hangTime. Over a real uploaded video it
+      // only appears once an analysis exists (no fake curve pre-analysis);
+      // the simulated backdrop keeps the full-flight preview.
+      if (
+        tracerEnabled &&
+        showTracerOverlay &&
+        shot.trajectoryPoints &&
+        shot.trajectoryPoints.length > 2 &&
+        (!uploadedVideoUrl || analysisResult)
+      ) {
         const pts = shot.trajectoryPoints;
-        const maxDrawIdx = Math.floor((isReviewing ? reviewProgress : 1.0) * (pts.length - 1));
-
-        for (let i = 1; i <= maxDrawIdx; i++) {
-          const pt = pts[i];
-          // Screen projection formula
-          // Perspective shrinkage as downrange z increases
-          const depthScale = 1 / (1 + pt.z * 0.008);
-          const px = ballX + pt.x * 4 * depthScale;
-          const py = ballY - (pt.y * 3.2 + pt.z * 1.2) * depthScale;
-          ctx.lineTo(px, py);
+        let tracerProgress = 1;
+        if (isReviewing) {
+          tracerProgress = reviewProgress;
+        } else if (uploadedVideoUrl && analysisResult && videoRef.current) {
+          const impactPhase = analysisResult.phases.find((p) => p.id === 'P7');
+          const tNow = videoRef.current.currentTime;
+          tracerProgress =
+            impactPhase && shot.hangTime > 0
+              ? Math.max(0, Math.min(1, (tNow - impactPhase.timeSec) / shot.hangTime))
+              : 0;
         }
-        ctx.stroke();
 
-        // Glowing ball tip
-        if (maxDrawIdx > 0) {
-          const tipPt = pts[maxDrawIdx];
-          const depthScale = 1 / (1 + tipPt.z * 0.008);
-          const tipX = ballX + tipPt.x * 4 * depthScale;
-          const tipY = ballY - (tipPt.y * 3.2 + tipPt.z * 1.2) * depthScale;
+        if (tracerProgress > 0) {
+          const maxZ = Math.max(...pts.map((p) => p.z), 1);
+          const maxY = Math.max(...pts.map((p) => p.y), 1);
+          const maxAbsX = Math.max(...pts.map((p) => Math.abs(p.x)), 1);
+          // Project the 3D flight toward a centre-frame vanishing point
+          // (how a downrange shot reads on a behind/side camera): the ball
+          // shrinks toward the horizon as it travels, apex lifted above the
+          // ball→vanishing line. A straight-up projection collapsed onto
+          // the target line and read as "no tracer" for straight flights.
+          const project = (pt: (typeof pts)[number]) => {
+            const nz = pt.z / maxZ;
+            const ny = pt.y / maxY;
+            const nx = pt.x / maxAbsX;
+            const vx = w * 0.5;
+            const vy = h * 0.4;
+            return {
+              x: ballPt.x + (vx - ballPt.x) * nz * 0.85 + nx * w * 0.14 * (1 - nz * 0.4),
+              y: ballPt.y + (vy - ballPt.y) * nz * 0.55 - ny * h * 0.3 * (1 - nz * 0.45),
+            };
+          };
 
-          ctx.fillStyle = '#ffffff';
+          ctx.save();
+          ctx.shadowColor = theme.hex;
+          ctx.shadowBlur = 12;
+          ctx.strokeStyle = theme.hex;
+          ctx.globalAlpha = 0.55;
+          ctx.setLineDash([10, 8]);
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          const maxDrawIdx = Math.floor(tracerProgress * (pts.length - 1));
           ctx.beginPath();
-          ctx.arc(tipX, tipY, 6, 0, Math.PI * 2);
-          ctx.fill();
+          const start = project(pts[0]);
+          ctx.moveTo(start.x, start.y);
+          for (let i = 1; i <= maxDrawIdx; i++) {
+            const p = project(pts[i]);
+            ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+
+          if (maxDrawIdx > 0) {
+            const tip = project(pts[maxDrawIdx]);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(tip.x, tip.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Tracked ball segment (solid white) over the simulated extension.
+          const tracked = ballTrackRef.current.points;
+          if (tracked.length) {
+            ctx.save();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.moveTo(ballPt.x, ballPt.y);
+            for (const p of tracked) ctx.lineTo(p.x * w, p.y * h);
+            ctx.stroke();
+            const lastPt = tracked[tracked.length - 1];
+            ctx.beginPath();
+            ctx.arc(lastPt.x * w, lastPt.y * h, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.restore();
+
+            const durTxt = (lastPt.t - (impactPhaseForTrack?.timeSec ?? lastPt.t)).toFixed(1);
+            ctx.fillStyle = ballTrackRef.current.lost ? theme.hex : '#ffffff';
+            ctx.font = 'bold 11px monospace';
+            ctx.fillText(
+              ballTrackRef.current.lost
+                ? `BALL TRACKED ${durTxt}s → SIMULATED`
+                : `● BALL TRACKED ${durTxt}s`,
+              12,
+              h - 56,
+            );
+          }
         }
-        ctx.restore();
       }
 
       animId = requestAnimationFrame(render);
@@ -664,6 +978,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     showTracerOverlay,
     shot,
     theme,
+    analysisResult,
+    videoSize,
+    ballAnchor,
+    tracerEnabled,
   ]);
 
   return (
@@ -710,6 +1028,26 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
               Face-On
             </button>
           </div>
+
+          {analysisClub && onAnalysisClubChange && (
+            <label className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+              Club
+              <select
+                id="select-analysis-club"
+                value={analysisClub.id}
+                onChange={(e) => {
+                  const club = GOLF_CLUBS.find((c) => c.id === e.target.value);
+                  if (club) onAnalysisClubChange(club);
+                }}
+                className="bg-slate-950/80 border border-slate-800 rounded px-1.5 py-1 text-xs text-slate-200"
+                title="Club used for the simulated flight estimated from this video's tempo (pose video cannot measure club/ball speed)"
+              >
+                {GOLF_CLUBS.map((c) => (
+                  <option key={c.id} value={c.id}>{c.shortName}</option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <label className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
             Footage
@@ -761,11 +1099,14 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
       )}
 
       {/* Main Viewfinder Canvas & Video Container */}
-      <div className="relative w-full h-[380px] md:h-[440px] bg-slate-950/80 rounded-xl overflow-hidden border border-slate-800 shadow-xl flex items-center justify-center">
+      <div
+        className="relative mx-auto h-[min(520px,85vh)] max-w-full bg-slate-950/80 rounded-xl overflow-hidden border border-slate-800 shadow-xl flex items-center justify-center"
+        style={{ aspectRatio: `${videoSize.width} / ${videoSize.height}` }}
+      >
         {/* Hidden/Active HTML Video Stream */}
         <video
           ref={videoRef}
-          className={`absolute inset-0 w-full h-full object-cover ${isCameraActive || uploadedVideoUrl ? 'block' : 'hidden'}`}
+          className={`absolute inset-0 w-full h-full object-fill ${isCameraActive || uploadedVideoUrl ? 'block' : 'hidden'}`}
           src={uploadedVideoUrl ?? undefined}
           onLoadedMetadata={handleVideoMetadata}
           controls={Boolean(uploadedVideoUrl)}
@@ -777,9 +1118,9 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
         {/* Dynamic AR Canvas Overlay */}
         <canvas
           ref={canvasRef}
-          width={960}
-          height={540}
-          className="absolute inset-0 w-full h-full object-cover z-10 pointer-events-none"
+          width={videoSize.width}
+          height={videoSize.height}
+          className="absolute inset-0 w-full h-full object-fill z-10 pointer-events-none"
         />
 
         {/* Live Skeleton Overlay (pose landmarks synced to video playback) */}
@@ -788,8 +1129,31 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             poseFrames={analysisResult.poseFrames}
             phases={editablePhases}
             videoElement={videoRef.current}
+            canvasWidth={videoSize.width}
+            canvasHeight={videoSize.height}
             show={showSkeleton}
           />
+        )}
+
+        {/* Click-to-set ball position (manual anchor) */}
+        {isPickingBall && (
+          <div
+            className="absolute inset-0 z-30 cursor-crosshair bg-emerald-500/10"
+            title="Click the ball to set the tracer launch point"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setBallAnchor({
+                x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+                y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+                source: 'manual',
+              });
+              setIsPickingBall(false);
+            }}
+          >
+            <span className="absolute top-2 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[11px] font-mono font-bold px-2.5 py-1 rounded-full">
+              Click the impact spot — where the club met the ground
+            </span>
+          </div>
         )}
 
         {/* Static framing guide for live webcam (L1 preflight scope v1) */}
@@ -1019,6 +1383,68 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             <Eye className="w-3 h-3" />
             Skeleton
           </button>
+
+          {analysisResult && ballAnchor && (
+            <span
+              className={`text-[10px] font-mono px-2 py-1 rounded-lg border ${
+                ballAnchor.source === 'detected' || ballAnchor.source === 'manual'
+                  ? 'border-emerald-500/40 text-emerald-300 bg-emerald-500/10'
+                  : 'border-amber-500/40 text-amber-300 bg-amber-500/10'
+              }`}
+              title="Where the AR tracer launches from. 'Detected ball' = object detector found the ball at address; 'Manually set' = you clicked the impact spot; 'Shaft estimate' = ball not detected, extrapolated from the shoulder→hands line to the ground (closer than the feet, still an estimate)."
+            >
+              Ball anchor:{' '}
+              {ballAnchor.source === 'detected'
+                ? `detected at address${ballAnchor.confidence != null ? ` (${Math.round(ballAnchor.confidence * 100)}%)` : ''}`
+                : ballAnchor.source === 'manual'
+                  ? 'impact spot (manual)'
+                  : ballAnchor.source === 'shaft'
+                    ? 'shaft estimate — ball not detected'
+                    : 'feet estimate — ball not detected'}
+            </span>
+          )}
+
+          {analysisResult && trackedInfo && (
+            <span
+              className={`text-[10px] font-mono px-2 py-1 rounded-lg border ${
+                trackedInfo.lost
+                  ? 'border-slate-500/50 text-slate-300 bg-slate-800/60'
+                  : 'border-white/40 text-white bg-white/10'
+              }`}
+              title="Post-impact ball tracking by frame differencing during playback. Solid white = actually tracked in the video; dashed theme colour = simulated extension after the ball is lost (blur/sub-pixel)."
+            >
+              Ball flight: tracked {trackedInfo.durSec.toFixed(1)}s{trackedInfo.lost ? ' → simulated' : '…'}
+            </span>
+          )}
+
+          {analysisResult && (
+            <button
+              id="btn-set-ball-position"
+              onClick={() => {
+                const next = !isPickingBall;
+                setIsPickingBall(next);
+                if (next) {
+                  // Park the video on the impact frame so the user marks the
+                  // actual club–ground contact spot (the ball's launch point),
+                  // not a guess at address. Falls back to trim start.
+                  const v = videoRef.current;
+                  if (v) {
+                    const impact = analysisResult?.phases.find((p) => p.id === 'P7');
+                    v.pause();
+                    v.currentTime = impact ? impact.timeSec : trimStartSec;
+                  }
+                }
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1 text-xs font-mono rounded-lg border transition-all ${
+                isPickingBall
+                  ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200 font-bold'
+                  : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+              }`}
+              title="Pause on the address position, then click the ball in the video to anchor the tracer there"
+            >
+              Set ball position
+            </button>
+          )}
         </div>
 
         {/* Capture / Instant Trace Action Button */}

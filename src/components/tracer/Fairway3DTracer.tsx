@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { ShotTelemetry, TracerThemeConfig } from '../../types/golf';
 import { Eye, Maximize2, Minimize2 } from 'lucide-react';
+import { useDistanceUnit, fmtDist, fmtHeightFt, fmtSpeed } from '../../utils/units';
 
 export type CameraPreset = 'broadcast' | 'teebox' | 'side' | 'green' | 'top';
 
@@ -21,6 +22,7 @@ export const Fairway3DTracer: React.FC<Fairway3DTracerProps> = ({
   secondaryShot,
   secondaryTheme,
 }) => {
+  const distanceUnit = useDistanceUnit();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -584,21 +586,21 @@ export const Fairway3DTracer: React.FC<Fairway3DTracerProps> = ({
           <div>
             <div className="text-[10px] text-slate-400 uppercase tracking-wider">Distance</div>
             <div className="text-base font-bold text-white tracking-tight">
-              {currentPt.z.toFixed(0)} <span className="text-[11px] text-slate-400 font-normal">yds</span>
+              {fmtDist(currentPt.z, distanceUnit, 0)}
             </div>
           </div>
           <div className="w-px h-7 bg-slate-800" />
           <div>
             <div className="text-[10px] text-slate-400 uppercase tracking-wider">Height</div>
             <div className={`text-base font-bold ${theme.tailwindText} tracking-tight`}>
-              {currentPt.y.toFixed(0)} <span className="text-[11px] text-slate-400 font-normal">ft</span>
+              {fmtHeightFt(currentPt.y, distanceUnit, 0)}
             </div>
           </div>
           <div className="w-px h-7 bg-slate-800" />
           <div>
             <div className="text-[10px] text-slate-400 uppercase tracking-wider">Ball Speed</div>
             <div className="text-base font-bold text-slate-100 tracking-tight">
-              {currentPt.speed.toFixed(0)} <span className="text-[11px] text-slate-400 font-normal">mph</span>
+              {fmtSpeed(currentPt.speed, distanceUnit, 0)}
             </div>
           </div>
         </div>
@@ -685,21 +687,21 @@ export const Fairway3DTracer: React.FC<Fairway3DTracerProps> = ({
       <div className="absolute bottom-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="flex items-center gap-3">
           <div className="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono text-slate-300">
-            <span className="text-slate-500">APEX:</span> <span className="font-bold text-amber-400">{shot.apexHeight} ft</span>
+            <span className="text-slate-500">APEX:</span> <span className="font-bold text-amber-400">{fmtHeightFt(shot.apexHeight, distanceUnit)}</span>
           </div>
           <div className="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono text-slate-300">
-            <span className="text-slate-500">CARRY:</span> <span className="font-bold text-emerald-400">{shot.carryDistance} yds</span>
+            <span className="text-slate-500">CARRY:</span> <span className="font-bold text-emerald-400">{fmtDist(shot.carryDistance, distanceUnit)}</span>
           </div>
           <div className="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono text-slate-300">
-            <span className="text-slate-500">TOTAL:</span> <span className="font-bold text-white">{shot.totalDistance} yds</span>
+            <span className="text-slate-500">TOTAL:</span> <span className="font-bold text-white">{fmtDist(shot.totalDistance, distanceUnit)}</span>
           </div>
           <div className="bg-slate-900/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 text-[11px] font-mono text-slate-300">
             <span className="text-slate-500">OFFLINE:</span>{' '}
             <span className={`font-bold ${shot.lateralDeviation > 0 ? 'text-amber-400' : shot.lateralDeviation < 0 ? 'text-blue-400' : 'text-emerald-400'}`}>
               {shot.lateralDeviation > 0
-                ? `${shot.lateralDeviation} yds R`
+                ? `${fmtDist(shot.lateralDeviation, distanceUnit)} R`
                 : shot.lateralDeviation < 0
-                ? `${Math.abs(shot.lateralDeviation)} yds L`
+                ? `${fmtDist(Math.abs(shot.lateralDeviation), distanceUnit)} L`
                 : 'Center'}
             </span>
           </div>

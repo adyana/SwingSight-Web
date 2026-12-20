@@ -221,7 +221,7 @@ export const SkeletonOverlay: React.FC<SkeletonOverlayProps> = ({
       data-testid="skeleton-canvas"
       width={canvasWidth}
       height={canvasHeight}
-      className={`absolute inset-0 w-full h-full object-cover z-20 pointer-events-none ${className}`}
+      className={`absolute inset-0 w-full h-full object-fill z-20 pointer-events-none ${className}`}
     />
   );
 };

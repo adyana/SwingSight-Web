@@ -3,6 +3,7 @@ import { ShotTelemetry, CoachAnalysisResult, CaddyRecommendation } from '../../t
 import type { SwingAnalysisResult } from '../../types/swingAnalysis';
 import { buildLocalAnalysis, buildCaddyRecommendation } from '../../utils/coachRules';
 import { buildPracticePlan, isoDate, loadDoneDays, setDayDone } from '../../utils/practicePlan';
+import { useDistanceUnit, distValue, heightValue, fmtDist, fmtSpeed, speedValue, displayToMph, unitToYards, FT_TO_M } from '../../utils/units';
 import { Sparkles, Award, Dumbbell, Compass, AlertTriangle, CheckCircle2, RefreshCw, ScanEye } from 'lucide-react';
 
 interface LocalCoachProps {
@@ -16,6 +17,7 @@ interface LocalCoachProps {
  * no API keys. Pose-enhanced insights appear when a video analysis exists.
  */
 export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) => {
+  const distanceUnit = useDistanceUnit();
   const [activeMode, setActiveMode] = useState<'swing_analysis' | 'caddy_advisor'>('swing_analysis');
   const [analysis, setAnalysis] = useState<CoachAnalysisResult | null>(null);
 
@@ -34,7 +36,7 @@ export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) =>
   };
 
   const analyzeShot = () => {
-    setAnalysis(buildLocalAnalysis(shot, poseAnalysis));
+    setAnalysis(buildLocalAnalysis(shot, poseAnalysis, distanceUnit));
   };
 
   const calculateCaddy = () => {
@@ -43,7 +45,7 @@ export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) =>
       windSpeedMph: windSpeed,
       windDirection: windDir,
       elevationFeet: elevationFt,
-    }));
+    }, distanceUnit));
   };
 
   return (
@@ -240,28 +242,28 @@ export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) =>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-950/60 p-3.5 rounded-xl border border-slate-800">
             {/* Target Distance */}
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-mono text-slate-400 uppercase">Target: <span className="text-white font-bold">{targetYards} yds</span></label>
+              <label className="text-[10px] font-mono text-slate-400 uppercase">Target: <span className="text-white font-bold">{fmtDist(targetYards, distanceUnit, 0)}</span></label>
               <input
                 type="range"
-                min={70}
-                max={350}
+                min={distValue(70, distanceUnit, 0)}
+                max={distValue(350, distanceUnit, 0)}
                 step={5}
-                value={targetYards}
-                onChange={(e) => setTargetYards(parseInt(e.target.value))}
+                value={distValue(targetYards, distanceUnit, 0)}
+                onChange={(e) => setTargetYards(Math.round(unitToYards(parseInt(e.target.value), distanceUnit)) )}
                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
               />
             </div>
 
             {/* Wind Speed */}
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-mono text-slate-400 uppercase">Wind: <span className="text-white font-bold">{windSpeed} mph</span></label>
+              <label className="text-[10px] font-mono text-slate-400 uppercase">Wind: <span className="text-white font-bold">{fmtSpeed(windSpeed, distanceUnit, 0)}</span></label>
               <input
                 type="range"
                 min={0}
-                max={35}
+                max={distanceUnit === 'm' ? 56 : 35}
                 step={1}
-                value={windSpeed}
-                onChange={(e) => setWindSpeed(parseInt(e.target.value))}
+                value={speedValue(windSpeed, distanceUnit, 0)}
+                onChange={(e) => setWindSpeed(displayToMph(parseInt(e.target.value), distanceUnit))}
                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
               />
             </div>
@@ -285,14 +287,14 @@ export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) =>
 
             {/* Elevation */}
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-mono text-slate-400 uppercase">Elevation: <span className="text-white font-bold">{elevationFt > 0 ? `+${elevationFt} ft` : `${elevationFt} ft`}</span></label>
+              <label className="text-[10px] font-mono text-slate-400 uppercase">Elevation: <span className="text-white font-bold">{heightValue(elevationFt, distanceUnit, 0) > 0 ? `+${heightValue(elevationFt, distanceUnit, 0)}` : `${heightValue(elevationFt, distanceUnit, 0)}`} {distanceUnit === 'm' ? 'm' : 'ft'}</span></label>
               <input
                 type="range"
-                min={-40}
-                max={50}
-                step={5}
-                value={elevationFt}
-                onChange={(e) => setElevationFt(parseInt(e.target.value))}
+                min={distanceUnit === 'm' ? Math.round(-40 * FT_TO_M) : -40}
+                max={distanceUnit === 'm' ? Math.round(50 * FT_TO_M) : 50}
+                step={distanceUnit === 'm' ? 2 : 5}
+                value={heightValue(elevationFt, distanceUnit, 0)}
+                onChange={(e) => setElevationFt(distanceUnit === 'm' ? Math.round(parseInt(e.target.value) / FT_TO_M) : parseInt(e.target.value))}
                 className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
               />
             </div>
@@ -315,9 +317,9 @@ export const LocalCoach: React.FC<LocalCoachProps> = ({ shot, poseAnalysis }) =>
                 <div className="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">
                   <div className="text-[9px] uppercase text-slate-500 font-mono tracking-widest">Plays-Like</div>
                   <div className="text-xl font-bold text-emerald-400 font-mono mt-0.5">
-                    {caddyRec.playsLikeDistance} <span className="text-[10px] text-slate-400 font-normal">YDS</span>
+                    {distValue(caddyRec.playsLikeDistance, distanceUnit, 0)} <span className="text-[10px] text-slate-400 font-normal">{distanceUnit === 'm' ? 'M' : 'YDS'}</span>
                   </div>
-                  <div className="text-[9px] text-slate-500 font-mono">Actual: {targetYards} yds</div>
+                  <div className="text-[9px] text-slate-500 font-mono">Actual: {fmtDist(targetYards, distanceUnit, 0)}</div>
                 </div>
 
                 <div className="bg-slate-900/80 p-2.5 rounded-lg border border-slate-800">

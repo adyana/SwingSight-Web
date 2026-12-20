@@ -2,6 +2,7 @@ import React from 'react';
 import { ShotTelemetry, ClubSpec, ShotPreset } from '../../types/golf';
 import { GOLF_CLUBS, SHOT_PRESETS } from '../../data/golfClubs';
 import { Zap, Sliders, Target } from 'lucide-react';
+import { useDistanceUnit, distValue, heightValue, fmtDist, fmtSpeed, speedValue, displayToMph, speedLabel, distUnitLabel, heightUnitLabel } from '../../utils/units';
 
 interface TelemetryDashboardProps {
   shot: ShotTelemetry;
@@ -34,6 +35,7 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
   onPresetSelect,
   onTriggerNewShot,
 }) => {
+  const distanceUnit = useDistanceUnit();
   return (
     <div id="telemetry-dashboard" className="w-full flex flex-col gap-4">
       {/* Top Bar: Club Selector & Preset Bar */}
@@ -86,10 +88,10 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
         <div className="bg-slate-900/40 rounded-xl p-3 border border-slate-800 shadow-sm flex flex-col justify-between">
           <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500 font-mono">Ball Speed</div>
           <div className="flex items-baseline gap-1 my-1">
-            <span className="text-2xl font-bold text-white font-mono tracking-tight">{shot.ballSpeed}</span>
-            <span className="text-[10px] font-normal text-slate-400 font-mono">MPH</span>
+            <span className="text-2xl font-bold text-white font-mono tracking-tight">{speedValue(shot.ballSpeed, distanceUnit)}</span>
+            <span className="text-[10px] font-normal text-slate-400 font-mono">{speedLabel(distanceUnit).toUpperCase()}</span>
           </div>
-          <div className="text-[9px] text-slate-500 font-mono">Club: {shot.clubheadSpeed} mph</div>
+          <div className="text-[9px] text-slate-500 font-mono">Club: {fmtSpeed(shot.clubheadSpeed, distanceUnit, 0)}</div>
         </div>
 
         {/* Smash Factor */}
@@ -128,18 +130,18 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
         <div className="bg-slate-900/40 rounded-xl p-3 border border-slate-800 shadow-sm flex flex-col justify-between">
           <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500 font-mono">Total Dist</div>
           <div className="flex items-baseline gap-1 my-1">
-            <span className="text-2xl font-bold text-emerald-400 font-mono tracking-tight">{shot.totalDistance}</span>
-            <span className="text-[10px] font-normal text-slate-400 font-mono">YDS</span>
+            <span className="text-2xl font-bold text-emerald-400 font-mono tracking-tight">{distValue(shot.totalDistance, distanceUnit)}</span>
+            <span className="text-[10px] font-normal text-slate-400 font-mono">{distUnitLabel(distanceUnit).toUpperCase()}</span>
           </div>
-          <div className="text-[9px] text-slate-500 font-mono">Carry: {shot.carryDistance} yds</div>
+          <div className="text-[9px] text-slate-500 font-mono">Carry: {fmtDist(shot.carryDistance, distanceUnit)}</div>
         </div>
 
         {/* Apex Altitude */}
         <div className="bg-slate-900/40 rounded-xl p-3 border border-slate-800 shadow-sm flex flex-col justify-between">
           <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500 font-mono">Apex Height</div>
           <div className="flex items-baseline gap-1 my-1">
-            <span className="text-2xl font-bold text-white font-mono tracking-tight">{shot.apexHeight}</span>
-            <span className="text-[10px] font-normal text-slate-400 font-mono">FT</span>
+            <span className="text-2xl font-bold text-white font-mono tracking-tight">{heightValue(shot.apexHeight, distanceUnit)}</span>
+            <span className="text-[10px] font-normal text-slate-400 font-mono">{heightUnitLabel(distanceUnit).toUpperCase()}</span>
           </div>
           <div className="text-[9px] text-slate-500 font-mono">Hang: {shot.hangTime}s</div>
         </div>
@@ -173,22 +175,22 @@ export const TelemetryDashboard: React.FC<TelemetryDashboardProps> = ({
           <div className="flex flex-col gap-1.5">
             <div className="flex justify-between text-xs font-mono">
               <span className="text-slate-400">Clubhead Speed</span>
-              <span className="text-emerald-400 font-bold">{clubheadSpeed} mph</span>
+              <span className="text-emerald-400 font-bold">{fmtSpeed(clubheadSpeed, distanceUnit, 0)}</span>
             </div>
             <input
               id="slider-clubhead-speed"
               type="range"
-              min={50}
-              max={140}
+              min={speedValue(50, distanceUnit, 0)}
+              max={speedValue(140, distanceUnit, 0)}
               step={1}
-              value={clubheadSpeed}
-              onChange={(e) => onSpeedChange(parseFloat(e.target.value))}
+              value={speedValue(clubheadSpeed, distanceUnit, 0)}
+              onChange={(e) => onSpeedChange(displayToMph(parseFloat(e.target.value), distanceUnit))}
               className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
             />
             <div className="flex justify-between text-[10px] text-slate-500 font-mono">
-              <span>50 mph</span>
-              <span>PGA Avg: 114</span>
-              <span>140 mph</span>
+              <span>{fmtSpeed(50, distanceUnit, 0)}</span>
+              <span>PGA Avg: {speedValue(114, distanceUnit, 0)}</span>
+              <span>{fmtSpeed(140, distanceUnit, 0)}</span>
             </div>
           </div>
 

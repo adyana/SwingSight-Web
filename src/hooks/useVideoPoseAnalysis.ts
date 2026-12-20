@@ -175,7 +175,7 @@ export function useVideoPoseAnalysis() {
     }
   }, []);
 
-  const analyze = useCallback(async ({ video, source, perspective, trimStartSec, trimEndSec, sourceFps }: {
+  const analyze = useCallback(async ({ video, source, perspective, trimStartSec, trimEndSec, sourceFps, subjectHeightFraction }: {
     video: HTMLVideoElement;
     source: VideoSource;
     perspective: SwingPerspective;
@@ -183,6 +183,8 @@ export function useVideoPoseAnalysis() {
     trimEndSec: number;
     /** Source footage rate for slow-motion labelling (optional, user-set). */
     sourceFps?: number;
+    /** Preflight golfer height fraction (0–1), when available — caps quality score. */
+    subjectHeightFraction?: number | null;
   }): Promise<SwingAnalysisResult> => {
     cancelRef.current = false; setProgress(0); setIsAnalyzing(true);
     try {
@@ -207,7 +209,7 @@ export function useVideoPoseAnalysis() {
       if (phases.length < 4) messages.push('Swing phases could not be estimated. Trim to one visible swing and try again.');
       if (!messages.length) messages.push('Pose coverage is suitable for exploratory 2D swing estimates.');
       const quality: AnalysisQuality = {
-        score: computeQualityScore(detectionRate, averageLandmarkConfidence),
+        score: computeQualityScore(detectionRate, averageLandmarkConfidence, subjectHeightFraction),
         poseDetectionRate: round(detectionRate * 100) ?? 0,
         averageLandmarkConfidence: round(averageLandmarkConfidence * 100) ?? 0,
         sampledFrames,

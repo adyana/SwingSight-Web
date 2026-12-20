@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShotTelemetry } from '../../types/golf';
 import type { SwingAnalysisResult } from '../../types/swingAnalysis';
 import { Activity, Play, Pause, CheckCircle2, ScanEye, Gauge, Timer } from 'lucide-react';
+import { useDistanceUnit, speedValue, speedLabel } from '../../utils/units';
 
 interface BiomechanicsKinematicsProps {
   shot: ShotTelemetry;
@@ -23,7 +24,13 @@ interface PhaseDetail {
   shaftLean: number;
 }
 
+/** Quality rates are stored as percents (100, 79.9) by the hook but legacy
+ *  sessions/tests used fractions (1, 0.799) — normalize ≤1 by ×100 so neither
+ *  renders as 10000% / 7990% (2026-12-20 bug). */
+const pct = (v: number): string => (v <= 1 ? v * 100 : v).toFixed(0);
+
 export const BiomechanicsKinematics: React.FC<BiomechanicsKinematicsProps> = ({ shot, analysis }) => {
+  const distanceUnit = useDistanceUnit();
   const [activePhase, setActivePhase] = useState<SwingPhase>('P7');
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
 
@@ -359,11 +366,11 @@ export const BiomechanicsKinematics: React.FC<BiomechanicsKinematicsProps> = ({ 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 mt-3">
             <div className="rounded bg-slate-950/60 border border-slate-800 p-2">
               <div className="flex items-center gap-1 text-[9px] text-slate-500 uppercase font-mono mb-1"><Gauge className="w-3 h-3" /> Pose Detection</div>
-              <div className="text-sm font-bold text-emerald-400 font-mono">{(analysis.quality.poseDetectionRate * 100).toFixed(0)}%</div>
+              <div className="text-sm font-bold text-emerald-400 font-mono">{pct(analysis.quality.poseDetectionRate)}%</div>
             </div>
             <div className="rounded bg-slate-950/60 border border-slate-800 p-2">
               <div className="text-[9px] text-slate-500 uppercase font-mono mb-1">Avg Confidence</div>
-              <div className="text-sm font-bold text-slate-200 font-mono">{(analysis.quality.averageLandmarkConfidence * 100).toFixed(0)}%</div>
+              <div className="text-sm font-bold text-slate-200 font-mono">{pct(analysis.quality.averageLandmarkConfidence)}%</div>
             </div>
             <div className="rounded bg-slate-950/60 border border-slate-800 p-2">
               <div className="flex items-center gap-1 text-[9px] text-slate-500 uppercase font-mono mb-1"><Timer className="w-3 h-3" /> Tempo</div>
@@ -403,7 +410,7 @@ export const BiomechanicsKinematics: React.FC<BiomechanicsKinematicsProps> = ({ 
           <div className="w-full flex items-center justify-between">
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest font-mono">Club Speed</span>
             <span className="text-[9px] font-mono text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30">
-              PGA 114
+              PGA {speedValue(114, distanceUnit, 0)}
             </span>
           </div>
           <div className="relative my-2 w-28 h-28 flex items-center justify-center">
@@ -422,13 +429,13 @@ export const BiomechanicsKinematics: React.FC<BiomechanicsKinematicsProps> = ({ 
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-bold font-mono text-white tracking-tight">{shot.clubheadSpeed}</span>
-              <span className="text-[8px] text-slate-500 font-mono">MPH</span>
+              <span className="text-2xl font-bold font-mono text-white tracking-tight">{speedValue(shot.clubheadSpeed, distanceUnit, 0)}</span>
+              <span className="text-[8px] text-slate-500 font-mono">{speedLabel(distanceUnit).toUpperCase()}</span>
             </div>
           </div>
           <div className="w-full text-[9px] text-slate-500 font-mono flex justify-between">
-            <span>Amateur: 85-95</span>
-            <span>Tour: 114+</span>
+            <span>Amateur: {speedValue(85, distanceUnit, 0)}-{speedValue(95, distanceUnit, 0)}</span>
+            <span>Tour: {speedValue(114, distanceUnit, 0)}+</span>
           </div>
         </div>
 

@@ -513,6 +513,29 @@ describe('first-swing windowed phase detection', () => {
     expect(phases.find((p) => p.id === 'P7')?.timeSec).toBeCloseTo(0.7, 5);
   });
 
+  it('2026-12-20: long address hold does not inflate the backswing (P1 at takeaway initiation)', () => {
+    // Address held at wrist-Y 0.72 for 1.5s (t=0..1.4), then the real swing:
+    // rise to top 0.30 at t=1.7, impact at 1.9 (wrists back near address level).
+    const ys = [
+      ...Array(15).fill(0.72),
+      0.66, 0.5, 0.38, 0.3, 0.36, 0.44, 0.58, 0.66, 0.5, 0.3,
+    ];
+    const frames = framesFromWristY(ys);
+    const phases = detectPhases(frames, 2.4);
+    const t = (id: string) => phases.find((p) => p.id === id)?.timeSec ?? -1;
+    // P1 must be near the end of the hold, not at clip start.
+    expect(t('P1')).toBeGreaterThanOrEqual(1.3);
+    expect(t('P4')).toBeCloseTo(1.8, 5);
+    expect(t('P1')).toBeLessThan(t('P2'));
+    expect(t('P2')).toBeLessThan(t('P4'));
+    // Strict ordering P5 < P7 < P8 (V2/V4 collapses).
+    expect(t('P5')).toBeLessThan(t('P7'));
+    expect(t('P7')).toBeLessThan(t('P8'));
+    const m = calculateMetrics(frames, phases);
+    expect(m.backswingTimeSec).not.toBeNull();
+    expect(m.backswingTimeSec!).toBeLessThan(0.6);
+  });
+
   it('falls back to legacy global behaviour when no swing pattern exists', () => {
     // Hands rise monotonically — no interior top. Legacy semantics kept:
     // P1 is the first frame, P4 the global wrist-Y minimum (last frame).
@@ -533,5 +556,12 @@ describe('computeQualityScore', () => {
   it('sparse detection is capped below "good" bands', () => {
     expect(computeQualityScore(0.62, 0.95)).toBeLessThanOrEqual(69);
     expect(computeQualityScore(0.3, 0.95)).toBeLessThanOrEqual(49);
+  });
+
+  it('tiny framing subject caps the score (2026-12-20: 19% subject scored 92)', () => {
+    expect(computeQualityScore(1, 0.8, 0.19)).toBeLessThanOrEqual(69);
+    expect(computeQualityScore(1, 0.8, 0.25)).toBeLessThanOrEqual(79);
+    expect(computeQualityScore(1, 0.8, 0.6)).toBeGreaterThan(79);
+    expect(computeQualityScore(1, 0.8)).toBeGreaterThan(79);
   });
 });

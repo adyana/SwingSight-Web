@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { ShotTelemetry, TracerThemeConfig } from '../../types/golf';
+import { useDistanceUnit, fmtDist, fmtHeightFt, heightValue, distValue } from '../../utils/units';
 
 interface ElevationProfile2DProps {
   shot: ShotTelemetry;
@@ -16,6 +17,7 @@ export const ElevationProfile2D: React.FC<ElevationProfile2DProps> = ({
   secondaryShot,
   secondaryTheme,
 }) => {
+  const distanceUnit = useDistanceUnit();
   const width = 800;
   const height = 240;
   const padLeft = 55;
@@ -94,7 +96,7 @@ export const ElevationProfile2D: React.FC<ElevationProfile2DProps> = ({
           </div>
           <div>
             <span className="text-slate-500">APEX:</span>{' '}
-            <span className="font-bold text-amber-400">{shot.apexHeight} ft</span>
+            <span className="font-bold text-amber-400">{fmtHeightFt(shot.apexHeight, distanceUnit)}</span>
           </div>
           <div>
             <span className="text-slate-500">DESCENT:</span>{' '}
@@ -138,7 +140,7 @@ export const ElevationProfile2D: React.FC<ElevationProfile2DProps> = ({
                 textAnchor="end"
                 className="text-[10px] fill-slate-500 font-mono"
               >
-                {h}ft
+                {distanceUnit === 'm' ? `${heightValue(h, 'm', 0)}m` : `${h}ft`}
               </text>
             </g>
           ))}
@@ -161,7 +163,7 @@ export const ElevationProfile2D: React.FC<ElevationProfile2DProps> = ({
                 textAnchor="middle"
                 className="text-[10px] fill-slate-500 font-mono"
               >
-                {d}y
+                {distanceUnit === 'm' ? `${distValue(d, 'm', 0)}m` : `${d}y`}
               </text>
             </g>
           ))}
@@ -260,7 +262,7 @@ export const ElevationProfile2D: React.FC<ElevationProfile2DProps> = ({
               textAnchor="middle"
               className="text-[10px] fill-amber-400 font-bold font-mono"
             >
-              Apex {apexPt.y}ft
+              Apex {fmtHeightFt(apexPt.y, distanceUnit, 0)}
             </text>
           </g>
 
@@ -280,7 +282,7 @@ export const ElevationProfile2D: React.FC<ElevationProfile2DProps> = ({
               textAnchor="middle"
               className="text-[10px] fill-emerald-400 font-bold font-mono"
             >
-              Carry {shot.carryDistance}y
+              Carry {fmtDist(shot.carryDistance, distanceUnit, 0)}
             </text>
           </g>
 
@@ -301,7 +303,7 @@ export const ElevationProfile2D: React.FC<ElevationProfile2DProps> = ({
                 textAnchor="middle"
                 className="text-[9px] fill-slate-300 font-mono"
               >
-                Tot {shot.totalDistance}y
+                Tot {fmtDist(shot.totalDistance, distanceUnit, 0)}
               </text>
             </g>
           )}

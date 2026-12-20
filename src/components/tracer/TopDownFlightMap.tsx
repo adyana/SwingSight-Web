@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { ShotTelemetry, TracerThemeConfig } from '../../types/golf';
+import { useDistanceUnit, fmtDist, distValue } from '../../utils/units';
 
 interface TopDownFlightMapProps {
   shot: ShotTelemetry;
@@ -16,6 +17,7 @@ export const TopDownFlightMap: React.FC<TopDownFlightMapProps> = ({
   secondaryShot,
   secondaryTheme,
 }) => {
+  const distanceUnit = useDistanceUnit();
   const width = 450;
   const height = 480;
   const padBottom = 40;
@@ -121,7 +123,7 @@ export const TopDownFlightMap: React.FC<TopDownFlightMapProps> = ({
                 textAnchor="middle"
                 className="text-[9px] fill-slate-500 font-mono"
               >
-                {lat > 0 ? `+${lat}y` : `${lat}y`}
+                {distanceUnit === 'm' ? `${distValue(lat, 'm', 0)}m` : lat > 0 ? `+${lat}y` : `${lat}y`}
               </text>
             </g>
           ))}
@@ -151,7 +153,7 @@ export const TopDownFlightMap: React.FC<TopDownFlightMapProps> = ({
                 textAnchor="end"
                 className="text-[9px] fill-slate-500 font-mono"
               >
-                {dist}y
+                {distanceUnit === 'm' ? `${distValue(dist, 'm', 0)}m` : `${dist}y`}
               </text>
             </g>
           ))}
@@ -245,10 +247,10 @@ export const TopDownFlightMap: React.FC<TopDownFlightMapProps> = ({
             }`}
           >
             {shot.lateralDeviation > 0
-              ? `${shot.lateralDeviation} yds Right (Push/Fade)`
+              ? `${fmtDist(shot.lateralDeviation, distanceUnit)} Right (Push/Fade)`
               : shot.lateralDeviation < 0
-              ? `${Math.abs(shot.lateralDeviation)} yds Left (Pull/Draw)`
-              : '0.0 yds (Dead Straight)'}
+              ? `${fmtDist(Math.abs(shot.lateralDeviation), distanceUnit)} Left (Pull/Draw)`
+              : `${fmtDist(0, distanceUnit)} (Dead Straight)`}
           </span>
         </div>
         <div className="text-slate-400">

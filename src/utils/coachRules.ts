@@ -8,11 +8,13 @@
  */
 import type { ShotTelemetry, CoachAnalysisResult, CaddyRecommendation } from '../types/golf';
 import type { SwingAnalysisResult } from '../types/swingAnalysis';
+import { fmtDist, fmtHeightFt, fmtSpeed, distValue, distUnitLabel, type DistanceUnit } from './units';
 
 /** Build a coaching analysis from telemetry, enhanced by pose data when present. */
 export function buildLocalAnalysis(
   shot: ShotTelemetry,
   poseAnalysis?: SwingAnalysisResult | null,
+  distanceUnit: DistanceUnit = 'yd',
 ): CoachAnalysisResult {
   const pa = poseAnalysis ?? null;
   const poseTempo = pa?.metrics.tempoRatio;
@@ -25,13 +27,13 @@ export function buildLocalAnalysis(
   const strengths: string[] = [
     `Smash factor efficiency measured at ${shot.smashFactor} (solid face contact)`,
     `Launch angle of ${shot.launchAngle}° matches optimal flight window for ${shot.club.shortName}`,
-    `Apex height of ${shot.apexHeight} ft provides ample landing descent control`,
+    `Apex height of ${fmtHeightFt(shot.apexHeight, distanceUnit)} provides ample landing descent control`,
   ];
   if (pa != null && pa.quality.score >= 75) {
     strengths.push(`Pose detection quality high (${pa.quality.score}%) — ${pa.phases.length} swing phases confidently identified`);
   }
   if (pa?.metrics.spineAngleEstimate != null) {
-    strengths.push(`Spine angle estimate of ${pa.metrics.spineAngleEstimate.toFixed(1)}° from vertical — ${pa.metrics.spineAngleEstimate < 40 ? 'within tour range' : 'slightly upright, monitor for early extension'}`);
+    strengths.push(`Spine angle estimate of ${pa.metrics.spineAngleEstimate.toFixed(1)}° from vertical — ${pa.metrics.spineAngleEstimate < 40 ? 'within tour range' : 'more forward bend than tour-typical — check camera angle (best from down-the-line)'}`);
   }
 
   // Leaks: launch data + pose stability flags
@@ -71,8 +73,8 @@ export function buildLocalAnalysis(
 
   return {
     summary: pa != null
-      ? `Your ${shot.club.name} swing (${pa.perspective} camera) generated ${shot.clubheadSpeed} mph clubhead speed with ${shot.carryDistance} yards carry. Pose quality: ${pa.quality.score}%.`
-      : `Your ${shot.club.name} delivery generated solid speed (${shot.clubheadSpeed} mph) with ${shot.carryDistance} yards carry and a ${shot.curveType} flight path.`,
+      ? `Your ${shot.club.name} swing (${pa.perspective} camera): simulated flight uses ${fmtSpeed(shot.clubheadSpeed, distanceUnit, 0)} clubhead speed for ${fmtDist(shot.carryDistance, distanceUnit)} carry (entered/estimated — not measured from video). Pose quality: ${pa.quality.score}%.`
+      : `Your ${shot.club.name} delivery (simulated from entered delivery inputs): ${fmtSpeed(shot.clubheadSpeed, distanceUnit, 0)} clubhead speed, ${fmtDist(shot.carryDistance, distanceUnit)} carry, ${shot.curveType} flight path.`,
     shotShapeClassification: `${shot.curveType} Delivery (${shot.launchAngle}° Launch / ${shot.spinRate} RPM)`,
     strengths,
     leaks,
@@ -96,7 +98,7 @@ export function buildLocalAnalysis(
           }]
         : []),
     ],
-    pgaTourComparison: `Your ball speed of ${shot.ballSpeed} mph produces ${shot.carryDistance} yards carry. Optimizing attack angle to +3.0° on driver can unlock 10-15 additional yards${pa != null ? `. Pose data confirms ${pa.phases.length} swing phases detected — solid biomechanical foundation.` : '.'}`,
+    pgaTourComparison: `Your ball speed of ${fmtSpeed(shot.ballSpeed, distanceUnit)} produces ${fmtDist(shot.carryDistance, distanceUnit)} carry. Optimizing attack angle to +3.0° on driver can unlock ${distValue(10, distanceUnit, 0)}–${distValue(15, distanceUnit, 0)} additional ${distUnitLabel(distanceUnit)}${pa != null ? `. Pose data confirms ${pa.phases.length} swing phases detected — solid biomechanical foundation.` : '.'}`,
   };
 }
 
@@ -113,7 +115,7 @@ export interface CaddyInputs {
  *   pure crosswind ~0.3 yd per mph (distance effect is small)
  * - uphill adds ~1 yd per 3 ft of elevation gain
  */
-export function buildCaddyRecommendation(input: CaddyInputs): CaddyRecommendation {
+export function buildCaddyRecommendation(input: CaddyInputs, distanceUnit: DistanceUnit = 'yd'): CaddyRecommendation {
   const { targetDistanceYards, windSpeedMph, windDirection, elevationFeet } = input;
   const dir = windDirection.toLowerCase();
   let windAdj: number;
@@ -132,6 +134,6 @@ export function buildCaddyRecommendation(input: CaddyInputs): CaddyRecommendatio
     recommendedClub: playsLike > 180 ? '5-Iron' : playsLike > 165 ? '6-Iron' : '7-Iron',
     trajectoryStyle: 'Smooth 3/4 knockdown punch with low spin',
     aimOffset: `Aim offset: ${aimNote}`,
-    strategyNote: `The ${windSpeedMph} mph wind (${windDirection}) and ${elevationFeet}ft elevation change cause the target to play like ${playsLike} yards. Club up and make a smooth 80% tempo swing.`,
+    strategyNote: `The ${fmtSpeed(windSpeedMph, distanceUnit, 0)} wind (${windDirection}) and ${fmtHeightFt(elevationFeet, distanceUnit, 0)} elevation change cause the target to play like ${fmtDist(playsLike, distanceUnit, 0)}. Club up and make a smooth 80% tempo swing.`,
   };
 }

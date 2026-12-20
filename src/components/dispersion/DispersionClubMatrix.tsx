@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { ShotTelemetry, ClubSpec, ClubMatrixRow } from '../../types/golf';
 import { GOLF_CLUBS } from '../../data/golfClubs';
 import { Target, Layers, ArrowRightLeft } from 'lucide-react';
+import { useDistanceUnit, fmtDist, fmtDistDelta, fmtHeightFt, heightValue, fmtSpeed, fmtSpeedDelta } from '../../utils/units';
 
 interface DispersionClubMatrixProps {
   currentShot: ShotTelemetry;
@@ -16,6 +17,7 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
   onSelectClub,
   onSetComparisonShots,
 }) => {
+  const distanceUnit = useDistanceUnit();
   const [activeTab, setActiveTab] = useState<'grid' | 'matrix' | 'comparison'>('grid');
   const [selectedClubFilter, setSelectedClubFilter] = useState<string>('all');
   const [compareShotAId, setCompareShotAId] = useState<string>(shotHistory[0]?.id || currentShot.id);
@@ -291,12 +293,12 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
                       {row.club.name}
                     </td>
                     <td className="py-2.5 text-slate-400">{row.shotsCount}</td>
-                    <td className="py-2.5 font-bold text-emerald-400">{row.avgCarry} yds</td>
-                    <td className="py-2.5 text-slate-200">{row.avgTotal} yds</td>
-                    <td className="py-2.5 text-slate-300">{row.avgBallSpeed} mph</td>
+                    <td className="py-2.5 font-bold text-emerald-400">{fmtDist(row.avgCarry, distanceUnit, 0)}</td>
+                    <td className="py-2.5 text-slate-200">{fmtDist(row.avgTotal, distanceUnit, 0)}</td>
+                    <td className="py-2.5 text-slate-300">{fmtSpeed(row.avgBallSpeed, distanceUnit, 0)}</td>
                     <td className="py-2.5 text-white">{row.avgLaunchAngle}°</td>
                     <td className="py-2.5 text-white">{row.avgSpinRate} RPM</td>
-                    <td className="py-2.5 text-slate-400">±{row.dispersionYards} yds</td>
+                    <td className="py-2.5 text-slate-400">±{fmtDist(row.dispersionYards, distanceUnit)}</td>
                     <td className="py-2.5 text-right pr-2">
                       <button
                         id={`btn-select-club-${row.club.id}`}
@@ -344,7 +346,7 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
               >
                 {shotHistory.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.shotName} - {s.carryDistance}y ({s.clubheadSpeed}mph)
+                    {s.shotName} - {fmtDist(s.carryDistance, distanceUnit, 0)} ({fmtSpeed(s.clubheadSpeed, distanceUnit, 0)})
                   </option>
                 ))}
               </select>
@@ -371,7 +373,7 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
               >
                 {shotHistory.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.shotName} - {s.carryDistance}y ({s.clubheadSpeed}mph)
+                    {s.shotName} - {fmtDist(s.carryDistance, distanceUnit, 0)} ({fmtSpeed(s.clubheadSpeed, distanceUnit, 0)})
                   </option>
                 ))}
               </select>
@@ -393,15 +395,15 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
                 {/* Carry Distance */}
                 <tr>
                   <td className="py-2.5 pl-3 text-slate-400 font-semibold">Carry Distance</td>
-                  <td className="py-2.5 font-bold text-emerald-400">{shotA.carryDistance} yds</td>
-                  <td className="py-2.5 font-bold text-pink-400">{shotB.carryDistance} yds</td>
+                  <td className="py-2.5 font-bold text-emerald-400">{fmtDist(shotA.carryDistance, distanceUnit)}</td>
+                  <td className="py-2.5 font-bold text-pink-400">{fmtDist(shotB.carryDistance, distanceUnit)}</td>
                   <td className="py-2.5 text-right pr-3">
                     <span
                       className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                         shotA.carryDistance >= shotB.carryDistance ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
                       }`}
                     >
-                      {shotA.carryDistance - shotB.carryDistance > 0 ? `+${(shotA.carryDistance - shotB.carryDistance).toFixed(1)} yds` : `${(shotA.carryDistance - shotB.carryDistance).toFixed(1)} yds`}
+                      {fmtDistDelta(shotA.carryDistance - shotB.carryDistance, distanceUnit)}
                     </span>
                   </td>
                 </tr>
@@ -409,11 +411,11 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
                 {/* Total Distance */}
                 <tr>
                   <td className="py-2.5 pl-3 text-slate-400 font-semibold">Total Distance</td>
-                  <td className="py-2.5 text-slate-200">{shotA.totalDistance} yds</td>
-                  <td className="py-2.5 text-slate-200">{shotB.totalDistance} yds</td>
+                  <td className="py-2.5 text-slate-200">{fmtDist(shotA.totalDistance, distanceUnit)}</td>
+                  <td className="py-2.5 text-slate-200">{fmtDist(shotB.totalDistance, distanceUnit)}</td>
                   <td className="py-2.5 text-right pr-3">
                     <span className="text-slate-300 font-bold">
-                      {shotA.totalDistance - shotB.totalDistance > 0 ? `+${(shotA.totalDistance - shotB.totalDistance).toFixed(1)} yds` : `${(shotA.totalDistance - shotB.totalDistance).toFixed(1)} yds`}
+                      {fmtDistDelta(shotA.totalDistance - shotB.totalDistance, distanceUnit)}
                     </span>
                   </td>
                 </tr>
@@ -421,11 +423,11 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
                 {/* Ball Speed */}
                 <tr>
                   <td className="py-2.5 pl-3 text-slate-400 font-semibold">Ball Speed</td>
-                  <td className="py-2.5 text-slate-200">{shotA.ballSpeed} mph</td>
-                  <td className="py-2.5 text-slate-200">{shotB.ballSpeed} mph</td>
+                  <td className="py-2.5 text-slate-200">{fmtSpeed(shotA.ballSpeed, distanceUnit)}</td>
+                  <td className="py-2.5 text-slate-200">{fmtSpeed(shotB.ballSpeed, distanceUnit)}</td>
                   <td className="py-2.5 text-right pr-3">
                     <span className="text-slate-300">
-                      {shotA.ballSpeed - shotB.ballSpeed > 0 ? `+${(shotA.ballSpeed - shotB.ballSpeed).toFixed(1)} mph` : `${(shotA.ballSpeed - shotB.ballSpeed).toFixed(1)} mph`}
+                      {fmtSpeedDelta(shotA.ballSpeed - shotB.ballSpeed, distanceUnit)}
                     </span>
                   </td>
                 </tr>
@@ -481,11 +483,11 @@ export const DispersionClubMatrix: React.FC<DispersionClubMatrixProps> = ({
                 {/* Apex Altitude */}
                 <tr>
                   <td className="py-2.5 pl-3 text-slate-400 font-semibold">Apex Height</td>
-                  <td className="py-2.5 text-purple-400">{shotA.apexHeight} ft</td>
-                  <td className="py-2.5 text-purple-400">{shotB.apexHeight} ft</td>
+                  <td className="py-2.5 text-purple-400">{fmtHeightFt(shotA.apexHeight, distanceUnit)}</td>
+                  <td className="py-2.5 text-purple-400">{fmtHeightFt(shotB.apexHeight, distanceUnit)}</td>
                   <td className="py-2.5 text-right pr-3">
                     <span className="text-purple-300">
-                      {shotA.apexHeight - shotB.apexHeight > 0 ? `+${(shotA.apexHeight - shotB.apexHeight).toFixed(1)} ft` : `${(shotA.apexHeight - shotB.apexHeight).toFixed(1)} ft`}
+                      {(() => { const d = shotA.apexHeight - shotB.apexHeight; const v = heightValue(d, distanceUnit); return `${v > 0 ? '+' : ''}${v} ${distanceUnit === 'm' ? 'm' : 'ft'}`; })()}
                     </span>
                   </td>
                 </tr>
