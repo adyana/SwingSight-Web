@@ -763,11 +763,10 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             tctx.drawImage(vEl, 0, 0, TW, TH);
             const cur = tctx.getImageData(0, 0, TW, TH).data;
             const tr = ballTrackRef.current;
-            // Hard cap: the ball is only genuinely visible for ~0.5–1.2s
-            // after impact on these clips; anything "tracked" beyond that
-            // is background shake/clouds, so declare lost and let the
-            // simulation take over.
-            if (!tr.lost && tNow - impactPhaseForTrack.timeSec > 1.2 && tr.points.length) {
+            // Hard cap: the ball is only genuinely visible for <~0.8s after
+            // impact on these clips (verified frame-by-frame on #2: ball
+            // exits/shrinks out immediately); beyond that, declare lost.
+            if (!tr.lost && tNow - impactPhaseForTrack.timeSec > 0.8 && tr.points.length) {
               tr.lost = true;
               setTrackedInfo({
                 durSec: Math.max(0, (tr.points[tr.points.length - 1]?.t ?? impactPhaseForTrack.timeSec) - impactPhaseForTrack.timeSec),
@@ -776,8 +775,44 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             }
             if (prev && prev.w === TW && prev.h === TH && tNow >= impactPhaseForTrack.timeSec && !tr.lost) {
               const last = tr.points[tr.points.length - 1] ?? { x: ballAnchor.x, y: ballAnchor.y, t: impactPhaseForTrack.timeSec };
-              const dt = Math.max(0.001, tNow - last.t);
-              const pred = { x: last.x + tr.vel.x * dt, y: last.y + tr.vel.y * dt };
+              // Corridor prediction: where the simulated flight says the
+              // ball should be at this instant (same vanishing-point
+              // projection as the drawn tracer, in frame fractions).
+              // Searching only near that corridor — instead of free-running
+              // velocity extrapolation, which happily tracked clubhead
+              // follow-through and sky shake — is what keeps detections
+              // honest: blobs elsewhere are not the ball.
+              let pred = { x: ballAnchor.x, y: ballAnchor.y };
+              const sPts = shot.trajectoryPoints;
+              if (sPts && sPts.length > 2 && shot.hangTime > 0) {
+                const prog = Math.max(0, Math.min(1, (tNow - impactPhaseForTrack.timeSec) / shot.hangTime));
+                const fi = prog * (sPts.length - 1);
+                const i0 = Math.floor(fi);
+                const i1 = Math.min(i0 + 1, sPts.length - 1);
+                const fr = fi - i0;
+                const sp = {
+                  x: sPts[i0].x + (sPts[i1].x - sPts[i0].x) * fr,
+                  y: sPts[i0].y + (sPts[i1].y - sPts[i0].y) * fr,
+                  z: sPts[i0].z + (sPts[i1].z - sPts[i0].z) * fr,
+                };
+                const maxZ = Math.max(...sPts.map((p) => p.z), 1);
+                const maxY = Math.max(...sPts.map((p) => p.y), 1);
+                const maxAbsX = Math.max(...sPts.map((p) => Math.abs(p.x)), 1);
+                const nz = sp.z / maxZ;
+                const ny = sp.y / maxY;
+                const nx = sp.x / maxAbsX;
+                pred = {
+                  x: ballAnchor.x + (0.5 - ballAnchor.x) * nz * 0.85 + nx * 0.14 * (1 - nz * 0.4),
+                  y: ballAnchor.y + (0.4 - ballAnchor.y) * nz * 0.55 - ny * 0.3 * (1 - nz * 0.45),
+                };
+              }
+              if (pred.x < -0.05 || pred.x > 1.05 || pred.y < -0.05 || pred.y > 1.05) {
+                tr.lost = true;
+                setTrackedInfo({
+                  durSec: Math.max(0, (tr.points[tr.points.length - 1]?.t ?? impactPhaseForTrack.timeSec) - impactPhaseForTrack.timeSec),
+                  lost: true,
+                });
+              }
               // Exclude the golfer body (pose bbox at this time, padded).
               const pf = analysisResult.poseFrames.reduce(
                 (best, f) => (Math.abs(f.timeSec - tNow) < Math.abs(best.timeSec - tNow) ? f : best),
@@ -793,7 +828,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
                   if (lm.y > bMaxY) bMaxY = lm.y;
                 }
               }
-              const R = tr.points.length ? 0.16 : 0.24;
+              const R = 0.1;
               let sx = 0, sy = 0, sw = 0, count = 0;
               for (let py = 0; py < TH; py++) {
                 const fy = py / TH;
@@ -815,26 +850,27 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
                   count++;
                 }
               }
-              const rawVelCx = count >= 3 && sw > 0 ? sx / sw : null;
-              const rawVelCy = count >= 3 && sw > 0 ? sy / sw : null;
-              const jumpTooFar =
-                rawVelCx != null &&
-                rawVelCy != null &&
-                Math.hypot((rawVelCx - last.x) / dt, (rawVelCy - last.y) / dt) > 4;
-              if (count >= 3 && sw > 0 && !jumpTooFar) {
-                const cx = rawVelCx!;
-                const cy = rawVelCy!;
-                const rawVel = { x: (cx - last.x) / dt, y: (cy - last.y) / dt };
-                tr.vel = tr.points.length
-                  ? { x: tr.vel.x * 0.4 + rawVel.x * 0.6, y: tr.vel.y * 0.4 + rawVel.y * 0.6 }
-                  : rawVel;
+              const candCx = count >= 3 && sw > 0 ? sx / sw : null;
+              const candCy = count >= 3 && sw > 0 ? sy / sw : null;
+              // Ball-like acceptance: compact blob (not a sweeping limb/club
+              // or shaking background), centroid inside the corridor, and
+              // still moving away from the launch anchor.
+              const distToAnchor = (x: number, y: number) => Math.hypot(x - ballAnchor.x, (y - ballAnchor.y) * 1.6);
+              const accept =
+                candCx != null &&
+                candCy != null &&
+                count <= 120 &&
+                distToAnchor(candCx, candCy) >= distToAnchor(last.x, last.y) - 0.02;
+              if (accept) {
+                const cx = candCx!;
+                const cy = candCy!;
                 tr.points.push({ x: cx, y: cy, t: tNow });
                 tr.lastT = tNow;
                 tr.misses = 0;
                 if (tr.points.length === 1) {
                   setTrackedInfo({ durSec: Math.max(0.1, tNow - impactPhaseForTrack.timeSec), lost: false });
                 }
-              } else if (++tr.misses >= 5) {
+              } else if (++tr.misses >= 3) {
                 tr.lost = true;
                 setTrackedInfo({
                   durSec: Math.max(
@@ -898,10 +934,12 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
           };
 
           ctx.save();
-          ctx.shadowColor = theme.hex;
+          ctx.shadowColor = '#ff8a00';
           ctx.shadowBlur = 12;
-          ctx.strokeStyle = theme.hex;
-          ctx.globalAlpha = 0.55;
+          // Dotted path in orange too (user-requested): it is the readable
+          // flight trace; solid orange = tracked, dashed orange = simulated.
+          ctx.strokeStyle = '#ff8a00';
+          ctx.globalAlpha = 0.8;
           ctx.setLineDash([10, 8]);
           ctx.lineWidth = 4;
           ctx.lineCap = 'round';
@@ -919,36 +957,48 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
 
           if (maxDrawIdx > 0) {
             const tip = project(pts[maxDrawIdx]);
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = '#ff8a00';
             ctx.beginPath();
             ctx.arc(tip.x, tip.y, 6, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
 
-          // Tracked ball segment (solid white) over the simulated extension.
+          // Tracked ball segment (solid orange with dark outline — high
+          // contrast against the green/blue guides, grass and skeleton)
+          // over the dashed simulated extension.
           const tracked = ballTrackRef.current.points;
           if (tracked.length) {
+            const lastPt = tracked[tracked.length - 1];
             ctx.save();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 3.5;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
-            ctx.shadowColor = '#ffffff';
-            ctx.shadowBlur = 8;
-            ctx.beginPath();
-            ctx.moveTo(ballPt.x, ballPt.y);
-            for (const p of tracked) ctx.lineTo(p.x * w, p.y * h);
+            const tracePath = () => {
+              ctx.beginPath();
+              ctx.moveTo(ballPt.x, ballPt.y);
+              for (const p of tracked) ctx.lineTo(p.x * w, p.y * h);
+            };
+            tracePath();
+            ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+            ctx.lineWidth = 8;
             ctx.stroke();
-            const lastPt = tracked[tracked.length - 1];
+            tracePath();
+            ctx.strokeStyle = '#ff8a00';
+            ctx.lineWidth = 4;
+            ctx.shadowColor = '#ff8a00';
+            ctx.shadowBlur = 8;
+            ctx.stroke();
             ctx.beginPath();
             ctx.arc(lastPt.x * w, lastPt.y * h, 5, 0, Math.PI * 2);
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = '#ff8a00';
             ctx.fill();
             ctx.restore();
 
             const durTxt = (lastPt.t - (impactPhaseForTrack?.timeSec ?? lastPt.t)).toFixed(1);
-            ctx.fillStyle = ballTrackRef.current.lost ? theme.hex : '#ffffff';
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.9)';
+            ctx.shadowBlur = 6;
+            ctx.fillStyle = '#ff8a00';
             ctx.font = 'bold 11px monospace';
             ctx.fillText(
               ballTrackRef.current.lost
@@ -957,6 +1007,7 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
               12,
               h - 56,
             );
+            ctx.restore();
           }
         }
       }
@@ -1409,9 +1460,9 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
               className={`text-[10px] font-mono px-2 py-1 rounded-lg border ${
                 trackedInfo.lost
                   ? 'border-slate-500/50 text-slate-300 bg-slate-800/60'
-                  : 'border-white/40 text-white bg-white/10'
+                  : 'border-orange-500/60 text-orange-300 bg-orange-500/15'
               }`}
-              title="Post-impact ball tracking by frame differencing during playback. Solid white = actually tracked in the video; dashed theme colour = simulated extension after the ball is lost (blur/sub-pixel)."
+              title="Post-impact ball tracking by frame differencing during playback, constrained to the simulated-path corridor. Solid orange = actually tracked in the video; dashed theme colour = simulated extension after the ball is lost (blur/sub-pixel/out of frame)."
             >
               Ball flight: tracked {trackedInfo.durSec.toFixed(1)}s{trackedInfo.lost ? ' → simulated' : '…'}
             </span>
