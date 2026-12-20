@@ -53,7 +53,10 @@ import {
   Thermometer,
   Zap,
   Upload,
+  Sun,
+  Moon,
 } from 'lucide-react';
+import packageJson from '../package.json';
 
 /** Compass point label for a FROM-direction in degrees (0=N, 90=E, …). */
 function compassPoint(deg: number): string {
@@ -76,6 +79,24 @@ export default function App() {
 
   // Tracer Theme
   const [selectedTheme, setSelectedTheme] = useState<TracerThemeConfig>(TRACER_THEMES[0]); // Tour Emerald
+
+  // Light/dark site theme (persisted; class on <html> drives CSS overrides)
+  const [isLightTheme, setIsLightTheme] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('swingsight.theme') === 'light';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle('theme-light', isLightTheme);
+    document.documentElement.style.colorScheme = isLightTheme ? 'light' : 'dark';
+    try {
+      localStorage.setItem('swingsight.theme', isLightTheme ? 'light' : 'dark');
+    } catch {
+      /* private mode: preference just won't persist */
+    }
+  }, [isLightTheme]);
 
   // Display distance units (internal data stays yards/feet)
   const [distanceUnit, setDistanceUnit] = useState<DistanceUnit>(() => {
@@ -273,16 +294,34 @@ export default function App() {
   // biomechanics fields were replaced and the PGA-default flight (ball
   // speed/spin/smash/carry) silently stayed on screen for every video.
   // Honesty: pose video cannot measure clubhead/ball speed, so the speed is
-  // an anchored ESTIMATE (club reference speed scaled by measured downswing
-  // time vs a 0.26s reference), labelled 'video-estimate' in the UI and
-  // overridable via the delivery sliders.
+  // an anchored ESTIMATE, labelled 'video-estimate' in the UI and
+  // overridable via the delivery sliders. The estimate blends backswing
+  // and downswing tempo (geometric mean vs references 0.75s/0.26s at the
+  // club's reference speed); downswing is down-weighted when it looks
+  // implausible (>0.45s usually means a late P7 reading, which previously
+  // halved the estimate — e.g. video #2 came out ~80m carry for a full
+  // adult driver swing). Factor clamped to [0.65, 1.30] of club default.
   const handleAnalysisComplete = useCallback(
     (analysis: SwingAnalysisResult) => {
       setLatestSwingAnalysis(analysis);
       const m = analysis.metrics;
-      const downswing = m.downswingTimeSec;
-      const tempoFactor =
-        downswing && downswing > 0 ? Math.max(0.55, Math.min(1.35, 0.26 / downswing)) : 1;
+      const clampFactor = (v: number) => Math.max(0.65, Math.min(1.3, v));
+      // Plausibility gate: pose timing from playback capture varies run to
+      // run (documented 2026-12-20: same clip yielded downswing 0.33s one
+      // run, 1.9s the next). Only trust the tempo blend when all timings
+      // are in golf-plausible ranges; otherwise fall back to the club
+      // reference speed (factor 1) — a stable amateur baseline beats a
+      // wild swing between 74m and 218m carry estimates for one video.
+      const timingsReliable =
+        m.tempoRatio != null &&
+        m.backswingTimeSec != null && m.backswingTimeSec >= 0.35 && m.backswingTimeSec <= 1.3 &&
+        m.downswingTimeSec != null && m.downswingTimeSec >= 0.12 && m.downswingTimeSec <= 0.5;
+      const fBack = timingsReliable ? clampFactor(0.75 / m.backswingTimeSec!) : 1;
+      const fDown = timingsReliable ? clampFactor(0.26 / m.downswingTimeSec!) : 1;
+      const wDown = 0.4;
+      const tempoFactor = timingsReliable
+        ? Math.max(0.8, Math.min(1.15, Math.exp((1 - wDown) * Math.log(fBack) + wDown * Math.log(fDown))))
+        : 1;
       const estimatedSpeed = Math.round(selectedClub.defaultSpeed * tempoFactor * 10) / 10;
 
       const flight = calculateShotFlight({
@@ -452,7 +491,7 @@ export default function App() {
     <DistanceUnitContext.Provider value={distanceUnit}>
     <div className="min-h-screen bg-[#0A0C10] text-slate-200 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">
       {/* Sleek Header Bar */}
-      <header className="h-16 border-b border-slate-800 flex items-center justify-between px-4 lg:px-8 bg-slate-900/50 backdrop-blur-md sticky top-0 z-50">
+      <header className="min-h-16 flex-wrap gap-y-2 py-2 border-b border-slate-800 flex items-center justify-between px-4 lg:px-8 bg-slate-900/50 backdrop-blur-md sticky top-0 z-50">
         {/* Logo & Branding */}
         <div className="flex items-center gap-4">
           <div className="w-10 h-10 bg-emerald-500 rounded-lg flex items-center justify-center shadow-lg shadow-emerald-500/20">
@@ -463,7 +502,7 @@ export default function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight text-white font-sans">
-                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v1.0.0</span>
+                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v{packageJson.version}-beta</span>
               </h1>
             </div>
             <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">
@@ -493,7 +532,16 @@ export default function App() {
             </span>
           </div>
           <div className="hidden sm:block h-7 w-px bg-slate-800" />
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              id="theme-toggle"
+              onClick={() => setIsLightTheme((v) => !v)}
+              className="p-2 bg-slate-950/80 border border-slate-800 hover:border-emerald-500/50 text-slate-300 hover:text-emerald-300 rounded-lg transition-colors"
+              title={isLightTheme ? 'Switch to dark theme' : 'Switch to light theme'}
+              aria-label={isLightTheme ? 'Switch to dark theme' : 'Switch to light theme'}
+            >
+              {isLightTheme ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+            </button>
             <div
               className="flex items-center bg-slate-950/80 p-0.5 rounded-lg border border-slate-800 text-[11px] font-mono"
               title="Measurement system: imperial (yds, mph, °F) or metric (m, km/h, °C). Internal physics stays yards/feet/mph/°F; display converts."
@@ -600,7 +648,7 @@ export default function App() {
               className="w-28 accent-cyan-400"
             />
           </label>
-          <span className="text-[10px] font-mono text-slate-600">Live · sea-level density model · flight is always simulated</span>
+          <span className="text-[10px] font-mono text-slate-600">Live parameters: wind = relative airflow, temp = air density in the physics model · flight is always simulated</span>
         </section>
 
         {/* TOP SECTION: Visualizer Stage & Playback Controls */}
@@ -689,7 +737,7 @@ export default function App() {
                         ? 'border-emerald-500/50 text-emerald-300 bg-emerald-500/10'
                         : 'border-sky-500/40 text-sky-300 bg-sky-500/10'
                 }`}
-                title="Flight numbers are ALWAYS simulated (physics model) — pose video cannot measure clubhead/ball speed. Entered = your slider inputs; Video-estimated = club reference speed scaled by measured downswing tempo; Cleared = no shot yet."
+                title="Flight numbers are ALWAYS simulated (physics model) — pose video cannot measure clubhead/ball speed. Entered = your slider inputs; Video-estimated = club reference speed scaled by measured backswing/downswing tempo; Cleared = no shot yet."
               >
                 {shotProvenance === 'cleared'
                   ? 'No shot yet'

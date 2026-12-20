@@ -8,6 +8,23 @@
   }
 }
 
+/* Responsive type scale: bump the root size so rem-based text reads larger
+   everywhere, a notch more on small/portrait screens. Layout containers
+   wrap (flex-wrap grids), so the bump does not force horizontal overflow. */
+html {
+  font-size: 16.5px;
+}
+@media (max-width: 768px) {
+  html {
+    font-size: 17.5px;
+  }
+}
+@media (min-width: 1800px) {
+  html {
+    font-size: 18px;
+  }
+}
+
 /* Custom Sleek Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -43,3 +60,86 @@ input[type="range"] {
   backdrop-filter: blur(12px);
   border: 1px solid #1e293b;
 }
+
+/* --- Light theme (html.theme-light toggled from App) ---
+   The design system is dark-first with hardcoded slate utilities; these
+   unlayered overrides (which win over Tailwind's layered utilities)
+   remap the common surface/text/border utilities to light equivalents.
+   Canvas/WebGL/video content is unaffected by design. */
+html.theme-light body {
+  background-color: #f1f5f9;
+  color: #1e293b;
+}
+html.theme-light ::-webkit-scrollbar-track {
+  background: #e2e8f0;
+}
+html.theme-light ::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+}
+html.theme-light .bg-\[\#0A0C10\] { background-color: #f8fafc; }
+html.theme-light .bg-slate-950 { background-color: #ffffff; }
+html.theme-light .bg-slate-950\/80,
+html.theme-light .bg-slate-950\/60 { background-color: rgba(255, 255, 255, 0.88); }
+html.theme-light .bg-slate-900 { background-color: #ffffff; }
+html.theme-light .bg-slate-900\/50 { background-color: rgba(255, 255, 255, 0.88); }
+html.theme-light .bg-slate-800,
+html.theme-light .bg-slate-800\/80,
+html.theme-light .bg-slate-800\/60 { background-color: #e2e8f0; }
+html.theme-light .bg-slate-900\/40,
+html.theme-light .bg-slate-900\/80,
+html.theme-light .bg-slate-900\/85,
+html.theme-light .bg-slate-900\/90 { background-color: rgba(255, 255, 255, 0.92); }
+html.theme-light .border-slate-800,
+html.theme-light .border-slate-800\/80,
+html.theme-light .border-slate-700 { border-color: #cbd5e1; }
+html.theme-light .text-white { color: #0f172a; }
+html.theme-light .text-slate-200 { color: #1e293b; }
+html.theme-light .text-slate-300 { color: #334155; }
+html.theme-light .text-slate-400 { color: #64748b; }
+html.theme-light .text-slate-500 { color: #64748b; }
+html.theme-light .hover\:bg-slate-800:hover { background-color: #e2e8f0; }
+html.theme-light .hover\:bg-slate-700:hover { background-color: #e2e8f0; }
+html.theme-light .sleek-card {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: #cbd5e1;
+}
+html.theme-light .sleek-panel {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: #cbd5e1;
+}
+
+/* Additional light theme improvements – user request:
+   • background a bit “grey‑ish” instead of actual white
+   • separator visibility
+   • pills readable (not dark grey on light) */
+html.theme-light .bg-slate-50 { background-color: #f8fafc; }   /* fallback surface */
+html.theme-light .bg-gray-100 { background-color: #f8fafc; }
+
+/* Cards/panels that use bg-slate-800/60 etc.: make them light grey */
+html.theme-light .bg-slate-800\/60,
+html.theme-light .bg-slate-800\/80 { background-color: #e2e8f0; }
+html.theme-light .bg-slate-700 { background-color: #f1f5f9; }
+
+/* Pills / text on those surfaces – dark text */
+html.theme-light .text-slate-800 { color: #1e293b; }
+html.theme-light .text-slate-900 { color: #1e293b; }
+
+/* Separators / borders – visible on light */
+html.theme-light .border-b { border-color: #94a3b8; }
+html.theme-light .border-t { border-color: #94a3b8; }
+html.theme-light .border-b\/50 { border-color: #94a3b8; }
+html.theme-light .border-t\/50 { border-color: #94a3b8; }
+
+/* Specific pill backgrounds that were too dark */
+html.theme-light .bg-slate-800\/60,
+html.theme-light .bg-slate-800\/80 { background-color: #e2e8f0; }
+html.theme-light .bg-slate-700 { background-color: #f1f5f9; }
+
+/* Text on those surfaces – dark text */
+html.theme-light .text-slate-800 { color: #1e293b; }
+html.theme-light .text-slate-900 { color: #1e293b; }
+
+/* Separators / hr-like lines – ensure they show */
+hr { border-color: #94a3b8; }
+
+/* End light theme improvements */
