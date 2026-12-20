@@ -158,9 +158,9 @@ export default function App() {
       attackAngle: 3.0,
       swingPath: 2.5,
       faceAngle: 1.0,
-      windSpeedMph: 5.0,
+      windSpeedMph: 5,
       windDirectionDeg: 45.0,
-      tempF: 72.0,
+      tempF: 87,
       shotName: 'PGA Power Draw #1',
     });
   });
@@ -447,9 +447,9 @@ export default function App() {
       attackAngle: 3.0,
       swingPath: 2.5,
       faceAngle: 1.0,
-      windSpeedMph: 5.0,
+      windSpeedMph: 5,
       windDirectionDeg: 45.0,
-      tempF: 72.0,
+      tempF: 87,
       shotName: 'PGA Power Draw #1',
     });
     setLatestSwingAnalysis(null);
@@ -502,7 +502,7 @@ export default function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight text-white font-sans">
-                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v{packageJson.version}-beta</span>
+                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v{packageJson.version}</span>
               </h1>
             </div>
             <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">
