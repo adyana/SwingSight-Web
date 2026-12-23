@@ -153,17 +153,9 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
     lost: boolean;
   }>({ points: [], vel: { x: 0, y: 0 }, lastT: 0, misses: 0, lost: false });
   const [trackedInfo, setTrackedInfo] = useState<{ durSec: number; lost: boolean } | null>(null);
-  /** Wrist/hand path trail (swing-path proxy — pose has no clubhead landmark,
-   *  and forearm-extrapolated clubhead estimates were ±0.2 frame off in
-   *  validation, so this is labelled hand path, never clubhead path). */
-  const wristTrailRef = useRef<{ points: { x: number; y: number; t: number }[]; lastT: number }>({
-    points: [],
-    lastT: 0,
-  });
   const resetBallTrack = useCallback(() => {
     prevFrameRef.current = null;
     ballTrackRef.current = { points: [], vel: { x: 0, y: 0 }, lastT: 0, misses: 0, lost: false };
-    wristTrailRef.current = { points: [], lastT: 0 };
     setTrackedInfo(null);
   }, []);
   const [editablePhases, setEditablePhases] = useState<DetectedSwingPhase[]>([]);
@@ -891,59 +883,6 @@ export const WebcamSwingRecorder: React.FC<WebcamSwingRecorderProps> = ({
             }
             prevFrameRef.current = { data: new Uint8ClampedArray(cur), w: TW, h: TH, t: tNow };
           }
-        }
-      }
-
-      // --- Hand-path trail (swing-path proxy) ---
-      // Replaces the old white joint "tracker": pose gives wrists, not the
-      // clubhead, so the trail honestly tracks the hands (the club follows
-      // a similar arc offset from them). Violet, thin, labelled on canvas.
-      if (analysisResult && vEl && uploadedVideoUrl && vEl.videoWidth > 0) {
-        const wt = wristTrailRef.current;
-        const tNowW = vEl.currentTime;
-        if (tNowW < wt.lastT - 0.05) wt.points = [];
-        if (Math.abs(tNowW - wt.lastT) > 0.03) {
-          wt.lastT = tNowW;
-          const pfW = analysisResult.poseFrames.reduce(
-            (best, f) => (Math.abs(f.timeSec - tNowW) < Math.abs(best.timeSec - tNowW) ? f : best),
-            analysisResult.poseFrames[0],
-          );
-          if (pfW) {
-            const vis = [pfW.landmarks[15], pfW.landmarks[16]].filter((l) => l && (l.visibility ?? 0) >= 0.3);
-            if (vis.length) {
-              const pt = {
-                x: vis.reduce((s, l) => s + l.x, 0) / vis.length,
-                y: vis.reduce((s, l) => s + l.y, 0) / vis.length,
-                t: tNowW,
-              };
-              const lastW = wt.points[wt.points.length - 1];
-              if (!lastW || Math.hypot(pt.x - lastW.x, pt.y - lastW.y) > 0.004) {
-                wt.points.push(pt);
-                if (wt.points.length > 300) wt.points.shift();
-              }
-            }
-          }
-          if (!analysisResult.poseFrames.length) wt.points = [];
-        }
-        if (wt.points.length > 1) {
-          ctx.save();
-          ctx.strokeStyle = '#a78bfa';
-          ctx.globalAlpha = 0.9;
-          ctx.lineWidth = 3;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.shadowColor = '#a78bfa';
-          ctx.shadowBlur = 6;
-          ctx.beginPath();
-          ctx.moveTo(wt.points[0].x * w, wt.points[0].y * h);
-          for (const p of wt.points) ctx.lineTo(p.x * w, p.y * h);
-          ctx.stroke();
-          ctx.shadowColor = 'rgba(0,0,0,0.9)';
-          ctx.shadowBlur = 6;
-          ctx.fillStyle = '#a78bfa';
-          ctx.font = 'bold 11px monospace';
-          ctx.fillText('HAND PATH (swing-path proxy)', 12, h - 76);
-          ctx.restore();
         }
       }
 

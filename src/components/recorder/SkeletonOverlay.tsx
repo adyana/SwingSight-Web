@@ -29,10 +29,12 @@ const BONES: [number, number, boolean][] = [
   [LEFT_SHOULDER, LEFT_HIP, true],
   [RIGHT_SHOULDER, RIGHT_HIP, true],
   [LEFT_HIP, RIGHT_HIP, true],
-  [LEFT_HIP, LEFT_KNEE, false],
-  [LEFT_KNEE, LEFT_ANKLE, false],
-  [RIGHT_HIP, RIGHT_KNEE, false],
-  [RIGHT_KNEE, RIGHT_ANKLE, false],
+  // Legs use the same cyan as the torso/arms (user request 2026-12-23:
+  // legs previously rendered in dim slate, reading as a different overlay)
+  [LEFT_HIP, LEFT_KNEE, true],
+  [LEFT_KNEE, LEFT_ANKLE, true],
+  [RIGHT_HIP, RIGHT_KNEE, true],
+  [RIGHT_KNEE, RIGHT_ANKLE, true],
   [NOSE, LEFT_EYE, false],
   [LEFT_EYE, LEFT_EAR, false],
   [NOSE, RIGHT_EYE, false],
@@ -48,7 +50,10 @@ const JOINT_INDICES = [
   LEFT_ANKLE, RIGHT_ANKLE,
 ];
 
-const GOLF_JOINTS = new Set([LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_ELBOW, RIGHT_ELBOW, LEFT_WRIST, RIGHT_WRIST, LEFT_HIP, RIGHT_HIP]);
+const GOLF_JOINTS = new Set([
+  LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_ELBOW, RIGHT_ELBOW, LEFT_WRIST, RIGHT_WRIST,
+  LEFT_HIP, RIGHT_HIP, LEFT_KNEE, RIGHT_KNEE, LEFT_ANKLE, RIGHT_ANKLE,
+]);
 
 const PHASE_COLORS: Record<SwingPhaseId, { bg: string; text: string; glow: string }> = {
   P1: { bg: '#10b981', text: '#022c22', glow: '#34d399' },
