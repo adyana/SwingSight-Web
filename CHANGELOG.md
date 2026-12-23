@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.10.3 (beta)] - 2026-12-23
+
+Beta iteration from real-video validation of four new swing clips
+(`validation-videos/2026-12-20/`, gitignored media; findings in local notes).
+
+### Added
+
+- Analysis now estimates a simulated flight (club reference speed scaled by
+  plausibility-gated backswing/downswing tempo blend) and shows it in the
+  tracer with an explicit provenance pill; a cleared "no shot" state blanks
+  all flight metrics on load and on NEW SESSION.
+- Post-impact ball tracking by frame differencing (solid orange tracked
+  segment, dashed simulated extension, on-canvas legend) and a violet
+  hand-path trail; ball anchor chain: detected → manual impact-spot click →
+  shaft-extrapolated estimate → feet estimate.
+- Imperial/metric measurement system toggle (yds/mph/°F ⇄ m/km/h/°C)
+  across all displays and slider inputs; values persist.
+- Dark/light site theme toggle (persisted).
+
+### Fixed
+
+- Pose phases: P1 is takeaway initiation (no more address-hold-inflated
+  backswings); P7 impact no longer collapses onto P5/P8.
+- Quality score capped by framing fraction; `10000%`/`7990%` formatting bug.
+- NEW SESSION now fully resets analysis, video, anchor and metrics.
+- Version display unified on `package.json` (header shows `v1.10.3 (beta)`).
+
+### Changed
+
+- Default environment is now Sentul/Bogor average: wind 5 mph (8 km/h) from
+  NW, temperature 87°F (31°C) — both remain live physics parameters
+  (relative wind + temperature-derived air density).
+- Larger responsive type scale; header wraps on portrait phones.
+
+### Known limitations
+
+- Flight numbers are always simulated; pose video cannot measure
+  clubhead/ball speed, spin or carry. True ball tracking is limited to the
+  few frames the ball is visible at 30fps; the remainder is simulation.
+- Playback frame capture is not perfectly deterministic run-to-run.
+
+---
+
 ## [1.0.0] - 2026-12-16
 
 L4 build prep: version unified to 1.0.0 (package, lockfile, header UI,

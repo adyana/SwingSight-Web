@@ -158,14 +158,20 @@ export const SkeletonOverlay: React.FC<SkeletonOverlayProps> = ({
       ctx.save();
       ctx.beginPath();
       ctx.arc(lx, ly, radius + 2, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
       ctx.fill();
       ctx.beginPath();
       ctx.arc(lx, ly, radius, 0, Math.PI * 2);
-      ctx.fillStyle = isGolfJoint ? '#ffffff' : '#cbd5e1';
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 8;
+      // Dark joints (2026-12-23): bright white dots read as a second
+      // "tracker" and competed with the orange ball tracer. Dark fill +
+      // cyan ring keeps joints visible against sky/grass without glare.
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = isGolfJoint ? '#38bdf8' : '#64748b';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.6)';
+      ctx.shadowBlur = 6;
       ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 

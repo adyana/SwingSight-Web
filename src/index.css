@@ -143,3 +143,39 @@ html.theme-light .text-slate-900 { color: #1e293b; }
 hr { border-color: #94a3b8; }
 
 /* End light theme improvements */
+/* Light theme overrides – toned-down greys, better separators, readable pills */
+html.theme-light body {
+  background-color: #f3f4f9;   /* 2 steps darker than #f1f5f9 */
+  color: #1e293b;
+}
+
+/* Surfaces that were too dark on light */
+html.theme-light .bg-slate-800\/60,
+html.theme-light .bg-slate-800\/80 { background-color: #e2e8f0; }  /* cards/panels */
+html.theme-light .bg-slate-700 { background-color: #f1f5f9; }  /* cards that were #1e293b */
+
+html.theme-light .bg-slate-50 { background-color: #f8fafc; }   /* fallback surface */
+
+/* Text on surfaces – dark enough to read */
+html.theme-light .text-slate-800 { color: #1e293b; }   /* darkest text */
+html.theme-light .text-slate-900 { color: #1e293b; }   /* darkest text */
+
+/* Borders / separators – visible on light */
+html.theme-light .border-b,
+html.theme-light .border-t { border-color: #94a3b8; }
+html.theme-light .border-b\/50,
+html.theme-light .border-t\/50 { border-color: #94a3b8; }
+
+/* Pills / backgrounds that were too dark */
+html.theme-light .bg-slate-800\/60,
+html.theme-light .bg-slate-800\/80 { background-color: #e2e8f0; }   /* panels */
+html.theme-light .bg-slate-700 { background-color: #f1f5f9; }   /* card bg */
+
+/* Text on those surfaces – dark enough to read */
+html.theme-light .text-slate-800 { color: #1e293b; }   /* darkest text */
+html.theme-light .text-slate-900 { color: #1e293b; }   /* darkest text */
+
+/* Separators / hr-like lines – ensure they show */
+hr { border-color: #94a3b8; }
+
+/* End light theme tweaks */

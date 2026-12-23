@@ -6,7 +6,7 @@
 
 *Real-time aerodynamic ball flight simulation · Biomechanics telemetry · Local rule-based coaching*
 
-[![Version](https://img.shields.io/badge/version-1.0.0-emerald?style=flat-square)]()
+[![Version](https://img.shields.io/badge/version-1.10.3%20(beta)-emerald?style=flat-square)]()
 [![License](https://img.shields.io/badge/license-MIT-slate?style=flat-square)]()
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?style=flat-square)]()
 
@@ -168,7 +168,7 @@ The ball flight simulation uses **numerical integration** (Euler method) with:
 
 ## Testing
 
-The project includes **217 unit tests** across 14 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
+The project includes **229 unit tests** across 16 test files (strict typecheck via `npm run lint`; verified locally with lint + tests + build + audit — see `PLAN.md` L0):
 
 ```bash
 npm run test

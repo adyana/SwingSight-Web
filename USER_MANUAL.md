@@ -1,6 +1,6 @@
 # SwingSight Web — User Manual
 
-**Version 1.0.0**
+**Version 1.10.3 (beta)**
 
 ---
 
@@ -106,7 +106,12 @@ analysis measures body motion only.
 | **Wind Direction** | N–NW (8-point) | Compass direction the wind blows **from** (e.g. NE = headwind/crosswind from the right-front) |
 | **Temperature** | 40–100°F | Air density (sea-level model) — hotter air carries further |
 
-Environment settings apply the next time you press **LAUNCH** or pick a preset.
+Defaults are Sentul/Bogor averages: **5 mph (8 km/h) from NW, 87°F (31°C)** — tweak to your
+onsite conditions; all three are live calculation parameters (wind = relative airflow,
+temperature = air density). Environment settings apply immediately (live recalc) when changed.
+
+Units toggle (header `yds | m`): imperial = yards + mph + °F; metric = meters + km/h + °C.
+The Sun/Moon button toggles the light theme.
 
 ### Tracer Theme
 

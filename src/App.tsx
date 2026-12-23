@@ -74,8 +74,8 @@ export default function App() {
 
   // Environmental conditions
   const [windSpeedMph, setWindSpeedMph] = useState<number>(5.0);
-  const [windDirectionDeg, setWindDirectionDeg] = useState<number>(45.0);
-  const [tempF, setTempF] = useState<number>(72.0);
+  const [windDirectionDeg, setWindDirectionDeg] = useState<number>(315.0) // NW prevailing, Sentul/Bogor average (see docs);
+  const [tempF, setTempF] = useState<number>(87.0) // 87F ~31C Sentul/Bogor daytime average;
 
   // Tracer Theme
   const [selectedTheme, setSelectedTheme] = useState<TracerThemeConfig>(TRACER_THEMES[0]); // Tour Emerald
@@ -159,7 +159,7 @@ export default function App() {
       swingPath: 2.5,
       faceAngle: 1.0,
       windSpeedMph: 5,
-      windDirectionDeg: 45.0,
+      windDirectionDeg: 315.0,
       tempF: 87,
       shotName: 'PGA Power Draw #1',
     });
@@ -448,7 +448,7 @@ export default function App() {
       swingPath: 2.5,
       faceAngle: 1.0,
       windSpeedMph: 5,
-      windDirectionDeg: 45.0,
+      windDirectionDeg: 315.0,
       tempF: 87,
       shotName: 'PGA Power Draw #1',
     });
@@ -462,8 +462,8 @@ export default function App() {
     setSwingPath(2.5);
     setFaceAngle(1.0);
     setWindSpeedMph(5.0);
-    setWindDirectionDeg(45.0);
-    setTempF(72.0);
+    setWindDirectionDeg(315.0);
+    setTempF(87.0);
     // Keep a demo shot object internally (recorder defaults), but the
     // provenance is 'cleared': every flight metric displays blank until a
     // LAUNCH / preset / video analysis produces a real (simulated) shot.
@@ -502,7 +502,7 @@ export default function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight text-white font-sans">
-                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v{packageJson.version}</span>
+                SwingSight <span className="text-emerald-400 font-mono text-xs ml-1">WEB v{packageJson.version} (beta)</span>
               </h1>
             </div>
             <p className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">

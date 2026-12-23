@@ -44,10 +44,10 @@ node -v   # expect v22.x
 # 2) App directory + upload (from the build machine)
 sudo mkdir -p /srv/swingsight-web
 sudo chown ubuntu:ubuntu /srv/swingsight-web
-scp swingsight-web-v1.0.0-deploy.tar.gz ubuntu@HOST:/tmp/
+scp swingsight-web-v1.10.3-beta-deploy.tar.gz ubuntu@HOST:/tmp/
 ssh ubuntu@HOST
 cd /srv/swingsight-web
-tar xzf /tmp/swingsight-web-v1.0.0-deploy.tar.gz   # dist/ + package files
+tar xzf /tmp/swingsight-web-v1.10.3-beta-deploy.tar.gz   # dist/ + package files
 npm ci --omit=dev --no-fund --no-audit            # runtime deps only
 
 # 3) systemd service (adjust user/port if desired)
@@ -118,7 +118,7 @@ git clone <repo> swingsight-web && cd swingsight-web
 git checkout v1.0.0            # or the branch/commit being deployed
 npm ci --no-fund --no-audit
 npm run lint
-npm run test                   # 217 tests
+npm run test                   # 229 tests
 npm run build                  # writes dist/
 curl -s localhost:<port>/api/health   # after start, expect {"status":"ok",...}
 ```
@@ -220,6 +220,31 @@ new one passes the health check if not using git on the server:
 | Camera button missing | Not a secure context (HTTPS/localhost required) or browser lacks `mediaDevices` — in-app capability banner names the cause |
 | Pose analysis hangs | Model/WASM CDN reachability from the *client* browser (jsDelivr/Google storage); see self-host swap above |
 | Stale UI after deploy | Hashed assets are immutable-cached; `index.html` is `no-cache` — hard-refresh once if a very old tab is open |
+
+## Update deploy — v1.10.3 (beta), 2026-12-23 (Lightsail)
+
+Note: the live instance was subsequently moved to **AWS Lightsail** (the EC2 facts above are
+the original Dec 17 deployment). The update procedure is unchanged — build locally (never on
+the host), upload the bundle, swap `dist/`, restart the existing systemd service:
+
+```bash
+# On the build machine:
+npm ci --no-fund --no-audit && npm run lint && npm run test && npm run build
+python3 -c "import tarfile,os; out='swingsight-web-v1.10.3-beta-deploy.tar.gz'; \
+  files=[os.path.join(r,n) for r,d,fs in os.walk('dist') for n in sorted(fs)]+['package.json','package-lock.json','docs/DEPLOYMENT.md']; \
+  t=tarfile.open(out,'w:gz',format=tarfile.USTAR_FORMAT); [t.add(f,arcname=f) for f in files]; t.close()"
+# (Python-built USTAR avoids macOS xattr headers that GNU tar warns about)
+scp swingsight-web-v1.10.3-beta-deploy.tar.gz ubuntu@ardhana.id:/tmp/
+
+# On the server:
+cd /srv/swingsight-web && cp -r dist dist.prev-2026-12-23 && rm -rf dist
+tar xzf /tmp/swingsight-web-v1.10.3-beta-deploy.tar.gz
+sudo systemctl restart swingsight-web
+curl -s http://127.0.0.1:3107/api/health
+curl -I https://swingsight.ardhana.id/
+```
+
+Rollback: `rm -rf dist && mv dist.prev-2026-12-23 dist && sudo systemctl restart swingsight-web`.
 
 ## Release checklist for v1.0.0
 

@@ -1,7 +1,7 @@
 {
   "name": "swingsight-web",
   "private": true,
-  "version": "1.10.0-beta",
+  "version": "1.10.3",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
